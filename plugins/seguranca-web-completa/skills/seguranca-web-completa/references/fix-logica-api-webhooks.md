@@ -26,10 +26,11 @@ UPDATE carteiras
 Abra transação curta, trave a linha com `FOR UPDATE`, valide, grave e faça `COMMIT` **antes** de
 qualquer chamada de rede externa.
 
-**Padrão C — Chave de idempotência (`Idempotency-Key`):**
-Para pagamentos, transferências e criação de pedidos, exija uma chave única por intenção de operação
-com constraint `UNIQUE (tenant_id, idempotency_key)` no banco, devolvendo a resposta original em
-reenvios.
+**Padrão C — Chave de idempotência (`Idempotency-Key`) + Isolamento de Contexto por Requisição:**
+- Para pagamentos, transferências e criação de pedidos, exija `UNIQUE (tenant_id, idempotency_key)` no
+  banco, devolvendo a resposta original em reenvios.
+- **Zero estado de usuário em escopo global de módulo:** passe `ctx` por argumento (ou via
+  `AsyncLocalStorage` no Node) e imponha teto rígido em toda paginação (`Math.min(Number(limit) || 20, 100)`).
 
 **Critério:** disparar N requisições simultâneas idênticas executa a operação no máximo 1 vez (ou
 até o limite real do saldo/estoque), nunca gerando saldo negativo ou duplo resgate.

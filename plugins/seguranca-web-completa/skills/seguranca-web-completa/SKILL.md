@@ -72,15 +72,21 @@ No começo de cada auditoria completa, estabeleça:
 Confirme explicitamente a trava `READ-ONLY` ao usuário antes de iniciar (ou delegue a varredura ao
 subagente `auditor-seguranca`, que já nasce sem ferramentas de escrita).
 
-### Passo 1 — Reconhecimento, mapa de dados e baseline
+### Passo 1 — Reconhecimento, Perfil de Complexidade e Baseline
 
-Mapeie a stack (linguagem/framework, banco/ORM, mecanismo de auth/sessão, multi-tenancy, fila/cache,
-servidor web/cloud, CI/CD) e a superfície (rotas HTTP, Server Actions/RPC, GraphQL, WebSockets,
-webhooks, uploads, integrações externas, features de IA/MCP). **Mapeie os dados sensíveis:** quais
-existem (PII, credenciais, financeiro, saúde, chaves), por onde circulam, onde repousam e quem os
-acessa — isso alimenta a priorização por raio de dano e a conformidade LGPD. Para a classe da
-rodada, **documente o padrão pretendido em uma frase** ("O baseline de auth/tenant é X"). Detalhes
-em `references/procedimento-auditoria.md`.
+Rode primeiro `node <caminho-do-plugin>/scripts/preflight-seguranca.mjs <alvo>` (quando Node estiver
+disponível) para obter em segundos o raio-X determinístico da stack e dos sinks sem gastar contexto.
+Em seguida, aplique **`references/calibracao-complexidade-e-fp.md`**:
+1. **Classifique o Perfil de Complexidade do projeto** em **Identidade/Tenancy** (`A0 Sem conta` /
+   `A1 Mono-usuário` / `A2 Multi-usuário single-tenant` / `A3 SaaS Multi-tenant`), **Criticidade**
+   (`C1 Baixa` / `C2 Média-PII` / `C3 Alta-Financeiro/Saúde/Jurídico/Infra`) e **Superfícies
+   especiais** (Localhost/Self-Hosted, App Mobile/Jogo/Ponto, ou Spec pré-código).
+2. **Desligue (`N/A`) tudo o que for desproporcional ao porte:** ex.: não cobre RBAC nem IDOR entre
+   usuários num sistema `A1 Mono-usuário`; não cobre `tenant_id`/RLS num sistema `A2 Single-tenant`;
+   não peça KMS/Vault num projeto `C1/C2` simples.
+3. **Mapeie dados sensíveis e fronteiras de confiança** (*audit-context-building*): o que cada camada
+   assume como já validado e por onde PII/dinheiro/chaves circulam.
+4. **Documente o baseline pretendido da rodada em uma frase** ("O padrão de auth deste sistema é X").
 
 ### Passo 2 — Inventário exaustivo
 
@@ -103,7 +109,11 @@ trecho. Classifique pelo semáforo e rotule a confiança conforme a referência 
 | Upload, Zip Slip/Zip Bomb, path traversal, symlinks, permissões de pasta/arquivo, LFI/RFI (A01, A02, A05) | `references/diag-upload-arquivos.md` |
 | Cripto, segredos, buckets cloud, cache deception, CORS, headers, erros, logging/alerta, deps (A02, A03, A04, A09) | `references/diag-cripto-config.md` |
 | Prompt injection, agentes, MCP (tool poisoning), RAG cross-tenant, consumo/DoW (OWASP LLM/Agentic/MCP) | `references/ia-prompt-injection.md` (e skill `seguranca-ia-agentes`) |
-| Pipelines CI/CD, GitHub Actions, lockfiles, scripts de pacote, Docker/Compose (A03 Supply Chain) | skill `seguranca-supply-chain-cicd` |
+| Brute force moderno (proxies residenciais), infostealers (roubo de sessão/LLMJacking) e hackers com IA (XBOW/oráculos/honeytokens) | skill `defesa-ataques-modernos-ia` |
+| Pipelines CI/CD, GitHub Actions (incluindo IA no CI), lockfiles, scripts de pacote, Docker/Compose (A03 Supply Chain) | skill `seguranca-supply-chain-cicd` |
+
+Antes de fechar os achados do Passo 3, passe **todo candidato a `FAIL`/`WARN` pelo Gate Anti-Falso-Positivo
+(`fp-check`)** de `references/calibracao-complexidade-e-fp.md` (seções 2 e 3).
 
 ### Passo 4 — Teste ativo (opcional, só com autorização explícita)
 
@@ -167,7 +177,10 @@ Cada item auditado recebe um **Semáforo/Status**; cada achado (`FAIL`/`WARN`) r
 
 ## Arquivos desta skill
 
+- Pré-varredura determinística (CLI read-only): `../../scripts/preflight-seguranca.mjs`
 - Revisão rápida de PR/bot: `checklist.md`
+- Calibração de complexidade e anti-falso-positivo (`fp-check`): `references/calibracao-complexidade-e-fp.md`
+- Playbooks de armadilhas por stack (Supabase, Laravel/Livewire, Next.js/Prisma, ASP Classic): `references/playbooks-stacks.md`
 - Procedimento e padrões `rg`/grep: `references/procedimento-auditoria.md`
 - Diagnóstico: `references/diag-controle-acesso.md`, `references/diag-logica-api-webhooks.md`, `references/diag-injecao.md`, `references/diag-upload-arquivos.md`, `references/diag-cripto-config.md`, `references/ia-prompt-injection.md`
 - Teste ativo e relatório: `references/pentest-plano.md`, `references/relatorio-template.md`

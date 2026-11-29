@@ -29,8 +29,12 @@ Opera em **READ-ONLY**: não edita código a menos que o usuário peça explicit
 2. **Siga um passo além do diff.** Se o PR cria `POST /faturas/:id/pagar`, abra o arquivo de rotas e
    o middleware para confirmar se auth, papel e `tenant_id` realmente rodam antes do handler — não
    adivinhe pelo nome.
-3. **Foco no que bloqueia produção, não em barulho teórico.** Não peça refatoração cosmética nem
-   alerte sobre vulnerabilidade impossível no contexto provado pelo código.
+3. **Calibre pelo porte e passe no `fp-check`.** Consulte `../seguranca-web-completa/references/calibracao-complexidade-e-fp.md`:
+   nunca cobre RBAC em sistema mono-usuário, `tenant_id` em sistema single-tenant, CSRF em API Bearer
+   sem cookie, nem confunda chave pública (`pk_live_`, `ANON_KEY` com RLS ativo) ou tagged template
+   parametrizado (`` $queryRaw`...` ``) com vulnerabilidade. Refute o próprio achado antes de reportar.
+4. **Foco no que bloqueia produção, não em barulho teórico.** Não peça refatoração cosmética nem
+   ferramentas enterprise desproporcionais ao projeto.
 
 ## Fluxo rápido (4 passos)
 

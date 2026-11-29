@@ -6,9 +6,10 @@ verificado e o risco residual.
 
 ---
 
-## 1. Escopo e cobertura (vem sempre primeiro)
+## 1. Escopo, perfil de complexidade e cobertura (vem sempre primeiro)
 
-- **Alvo:** [aplicação / serviço / módulo e ambiente]
+- **Alvo:** [aplicação / serviço / módulo / spec e ambiente]
+- **Perfil de complexidade calibrado:** [ex.: `A1 Mono-usuário` · `C2 Médio (PII)` · `VPS Docker` — listar controles marcados como `N/A` por porte, ex.: RBAC e multi-tenant dispensados]
 - **Stack identificada:** [linguagem/framework, banco/ORM, auth, multi-tenancy, servidor/cloud]
 - **Modo e rodada:** [rodada única | rodada X de Y — nome da classe]
 - **Dados sensíveis mapeados:** [PII, credenciais, financeiro, saúde, tokens — onde entram e repousam]

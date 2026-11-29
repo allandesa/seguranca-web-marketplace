@@ -2,16 +2,22 @@
 
 Versão curta do plugin `seguranca-web-completa`, desenhada para revisor automático de PR e CI. Cada
 item só é achado com `arquivo:linha` e o trecho que prova. Para segredos expostos, cite apenas
-`arquivo:linha` e o tipo da chave — **jamais cole o valor do segredo**.
+`arquivo:linha` + o tipo da chave — **jamais cole o valor do segredo**.
+
+> **Proporcionalidade e Gate Anti-Falso-Positivo (`fp-check`):** respeite o porte real do projeto.
+> **Não cobre** RBAC nem IDOR entre usuários em sistema mono-usuário; **não cobre** `tenant_id`/RLS em
+> sistema single-tenant; **não aponte** chave pública por design (`pk_live_*`, `ANON_KEY` com RLS ativo),
+> falta de token CSRF em API puramente Bearer sem cookies, nem tagged templates parametrizados
+> (`` prisma.$queryRaw`... ${id}` ``). Veja `references/calibracao-complexidade-e-fp.md`.
 
 ## Bloqueia o merge
 
-1. **Rota, Server Action ou resolver sem autenticação/autorização no servidor.** Endpoint não-público,
-   função `'use server'`, resolver GraphQL ou evento WebSocket executando leitura/mutação sensível sem
-   validar sessão e papel no backend (esconder botão no front não conta).
-2. **BOLA / IDOR ou vazamento Multi-Tenant.** Busca, update, delete ou vínculo de FK por `id` sem
-   filtrar pelo `user_id`/`tenant_id` da sessão autenticada; ou leitura de `tenant_id`/`empresa_id`
-   direto do `body`/query/header sem comprovar que o usuário pertence àquele tenant.
+1. **Rota, Server Action ou resolver sem autenticação/autorização compatível com o porte.** Endpoint
+   não-público, função `'use server'`, resolver GraphQL ou evento WebSocket executando leitura/mutação
+   sensível sem validar sessão (e papel, quando o sistema possui múltiplos perfis) no backend.
+2. **BOLA / IDOR ou vazamento Multi-Tenant (quando multi-usuário / SaaS).** Busca, update, delete ou
+   vínculo de FK por `id` sem filtrar pelo `user_id`/`tenant_id` da sessão autenticada; ou leitura de
+   `tenant_id`/`empresa_id` direto do `body`/query/header sem comprovar vínculo na sessão.
 3. **Mass assignment na entrada ou segredo na saída (BOPLA).** `create`/`update` recebendo `req.body`
    cru onde cabem `role`, `is_admin`, `tenant_id`, `saldo`; ou API/RSC serializando `password_hash`,
    `mfa_secret`, tokens ou chaves internas para o cliente.
@@ -29,29 +35,33 @@ item só é achado com `arquivo:linha` e o trecho que prova. Para segredos expos
    nome do cliente, caindo em pasta executável ou servindo `.svg`/`.html` inline na mesma origem;
    extração de `.zip`/`.tar` sem validar confinamento entrada a entrada; leitura de arquivo com input
    sem `realpath` confinado a `baseDir + sep`.
-8. **Race condition (TOCTOU) ou confiança em preço do cliente.** `SELECT` + `if` + `UPDATE` separado
-   em saldo, cupom, estoque ou limite sem `UPDATE` condicional atômico/`FOR UPDATE`/`Idempotency-Key`;
-   ou checkout confiando em preço/desconto enviado pelo frontend.
+8. **Race condition (TOCTOU) ou confiança em preço/telemetria do cliente.** `SELECT` + `if` + `UPDATE`
+   separado em saldo, cupom, estoque ou limite sem `UPDATE` condicional atômico/`FOR UPDATE`/
+   `Idempotency-Key`; ou servidor confiando em preço, horário do dispositivo ou `biometriaOk: true`
+   vindo do app/front.
 9. **Webhook sem assinatura criptográfica ou vulnerável a replay.** Endpoint de webhook alterando
    pagamento/estado sem validar HMAC sobre o `rawBody` com `timingSafeEqual`, janela de timestamp e
    unicidade de `event_id`.
-10. **Fail-open em segurança.** `catch` ou middleware de auth/permissão/validação que loga erro ou
-    esquece `return` e permite que a requisição siga adiante.
-11. **Segredo exposto no código, `.env` ou bundle client-side.** Chave privada, senha, token ou
+10. **Fail-open ou Default Inseguro.** `catch`/middleware que loga erro ou esquece `return` e deixa a
+    requisição seguir; ou `process.env.JWT_SECRET || "default"` subindo em produção com segredo fixo.
+11. **Brute force de OTP ou sessão vulnerável a roubo.** Código OTP/2FA sem limite de tentativas no
+    próprio desafio (permitindo brute force com IPs rotativos); ou mutação crítica (troca de senha/
+    chave de saque) sem exigir reautenticação recente (*step-up*) em sistemas críticos.
+12. **Segredo exposto no código, `.env` ou bundle client-side.** Chave privada, senha, token ou
     segredo em `NEXT_PUBLIC_*`/`VITE_*`/`REACT_APP_*` (exige remoção **e** rotação imediata).
-12. **CI/CD ou container exposto.** `${{ github.event.* }}` interpolado direto em `run:` no GitHub
-    Actions, `pull_request_target` fazendo checkout de PR externo, ou `docker-compose.yml` publicando
-    porta de banco/Redis em `0.0.0.0` (`"5432:5432"` em vez de `"127.0.0.1:5432:5432"`).
-13. **IA / Agente violando a Trifecta ou RAG cross-tenant.** Agente combinando dado privado + entrada
+13. **CI/CD, IA em CI ou container exposto.** `${{ github.event.* }}` interpolado direto em `run:`,
+    `pull_request_target` fazendo checkout de PR externo, agente de IA em CI lendo PR/issue externa com
+    segredos/shell, ou `docker-compose.yml` publicando banco/Redis em `0.0.0.0` (`"5432:5432"`).
+14. **IA / Agente violando a Trifecta ou RAG cross-tenant.** Agente combinando dado privado + entrada
     não confiável + mutação/egress (incluindo imagem Markdown externa) sem gate determinístico/HITL;
     ou busca vetorial RAG sem filtro obrigatório de `tenant_id` nos metadados.
 
 ## Atenção (não bloqueia isolado, mas registre)
 
-- Falta de rate limit por IP+conta em rota nova de login, OTP, reset ou ação cara.
-- Rota privada retornando PII sem `Cache-Control: private, no-store`.
-- `X-Forwarded-For` lido sem `trust proxy` restrito; PII/token gravado em log; erro 500 vazando stack.
-- Action de CI terceira sem pinagem por commit SHA; `Dockerfile` rodando como `root`.
+- Oráculos expostos para agentes de IA/scanners em produção (`productionBrowserSourceMaps: true`,
+  introspection GraphQL aberta, stack trace/schema detalhado em erro).
+- Falta de rate limit por conta+IP em login/reset; rota privada sem `Cache-Control: private, no-store`.
+- `X-Forwarded-For` lido sem `trust proxy` restrito; PII/token em log; `Dockerfile` rodando como `root`.
 
 ## Como escrever o achado
 

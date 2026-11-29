@@ -40,6 +40,12 @@ execFile("git", ["show", "--", nomeTag], { shell: false, timeout: 5000 }, callba
 **SSTI:** nunca compilar template a partir de string do usuário; passar os valores apenas no objeto
 de dados de um arquivo de template estático.
 
+**CSV Formula Injection e ReDoS:**
+- Ao exportar `.csv`/`.xlsx` com dados digitados por terceiros, prefixar com apóstrofo `'` qualquer
+  string cujo primeiro caractere (ou após quebra de linha) seja `=`, `+`, `-`, `@`, `\t` ou `\r`.
+- Impor tamanho máximo de string (ex.: `max(254)` para e-mail) **antes** de rodar qualquer regex e
+  evitar quantificadores aninhados com backtracking exponencial.
+
 ---
 
 ## 3. Desserialização e XXE → formatos puros de dados e DTD desligado

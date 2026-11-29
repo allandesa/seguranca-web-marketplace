@@ -74,3 +74,20 @@ a scripts subsequentes de dependências!)*
   (`repo:org/nome-repo:ref:refs/heads/main` ou `:environment:production`). Validar só a organização
   ou `repo:org/nome-repo:*` permite que qualquer branch/PR assuma a role de produção!
 - Nunca imprimir `env` completo em debug e validar workflows no CI com `actionlint` / `zizmor`.
+
+---
+
+## 5. Agentes de IA dentro de Pipelines CI/CD (*Agentic Actions*)
+
+Workflows modernos que acionam agentes (Claude Code Action, Codex, OpenAI/Gemini bots de revisão ou
+triagem de issues) dentro do GitHub Actions criam uma **Trifecta Letal em CI**:
+- **B (Conteúdo não confiável):** título/corpo de Issue, descrição/diff de PR de fork ou comentários.
+- **A + C (Segredos + Escrita no runner):** acesso a `GITHUB_TOKEN` de escrita, chaves de deploy ou
+  ferramenta `Bash` sem restrição.
+
+**Defesa obrigatória em workflows com IA:**
+- Nunca disparar agente com ferramentas de shell/escrita ou segredos de produção sobre PRs/issues de
+  contribuidores externos sem gate humano prévio (ex.: label aplicada apenas por mantenedor após ler o
+  texto).
+- Restringir `permissions:` ao mínimo (`pull-requests: write`, `contents: read`), isolar segredos de
+  deploy em jobs separados sem IA e limitar explicitamente as ferramentas permitidas ao agente no CI.

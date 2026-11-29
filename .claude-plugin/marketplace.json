@@ -1,6 +1,6 @@
 {
   "name": "allan-skills",
-  "description": "Skills e plugins pessoais do Allan Carvalho para Claude Code.",
+  "description": "Marketplace aberto de plugins e skills de seguranca de aplicacoes (AppSec) e revisao de banco de dados para Claude Code — por Allan Carvalho.",
   "owner": {
     "name": "Allan Carvalho"
   },
@@ -8,7 +8,7 @@
     {
       "name": "seguranca-web-completa",
       "source": "./plugins/seguranca-web-completa",
-      "description": "Suite de seguranca web, API, SaaS multi-tenant, IA/MCP/RAG e supply chain/CI-CD (OWASP 2025, API Top 10, LGPD): auditoria completa read-only, revisao rapida de PR, agentes/MCP, Docker/GitHub Actions e subagente auditor-seguranca."
+      "description": "Suite agnostica de seguranca web, API, SaaS, mobile, IA/MCP/RAG e supply chain/CI-CD (v2.1.0): calibracao automatica por porte do projeto, gate anti-falso-positivo (fp-check), hook preventivo, preflight deterministico e defesa contra brute force residencial, infostealers e hackers com IA."
     },
     {
       "name": "revisao-banco",

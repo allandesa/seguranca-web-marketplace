@@ -1,6 +1,6 @@
 {
   "name": "seguranca-web-completa",
-  "description": "Suite completa de seguranca web, API, SaaS multi-tenant, IA/MCP/RAG e supply chain/CI-CD (OWASP Top 10:2025, API Security, LGPD): auditoria exaustiva em rodadas, revisao rapida de PR/diff, blindagem de agentes/MCP, pipelines/containers e subagente read-only.",
-  "version": "2.0.0",
+  "description": "Suite calibrada de seguranca web, API, SaaS, mobile/localhost, IA/MCP/RAG e supply chain/CI-CD: calibra pelo porte do projeto (mono-usuario a SaaS multi-tenant), traz gate anti-falso-positivo (fp-check), script preflight deterministico e defesa contra brute force de proxies residenciais, infostealers e hackers com IA.",
+  "version": "2.1.0",
   "author": { "name": "Allan Carvalho" }
 }

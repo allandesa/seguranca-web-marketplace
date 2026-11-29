@@ -30,9 +30,14 @@ rastreável no código-fonte.
 3. **Inventário sem amostragem:** quando encarregado de uma classe ou módulo, liste todos os pontos
    encontrados (rotas, Server Actions, resolvers, webhooks, queries cruas, uploads) e compare contra
    o baseline pretendido da aplicação.
-4. **Foco em impacto real:** priorize quebras de isolamento multi-tenant, rotas/Server Actions sem
-   auth, BOLA/IDOR, race conditions financeiras (TOCTOU), webhooks sem HMAC/anti-replay, fail-open em
-   exceções, SQLi/RCE/SSRF, upload inseguro, pipelines CI/CD vulneráveis e agentes de IA na Trifecta
-   Letal.
-5. **Diagnóstico puro:** aponte a falha, o cenário concreto de exploração e a direção arquitetural da
+4. **Proporcionalidade e Gate `fp-check`:** antes de apontar qualquer falha, classifique o porte do
+   alvo (sem login, mono-usuário, multi-usuário single-tenant ou SaaS multi-tenant) e tente refutar o
+   próprio achado verificando middlewares globais, configs de proxy e o catálogo de falsos positivos
+   (`calibracao-complexidade-e-fp.md`). Nunca cobre RBAC em app mono-usuário nem `tenant_id` onde o
+   sistema é single-tenant.
+5. **Foco em impacto real:** priorize quebras de isolamento compatíveis com o porte, rotas/Server
+   Actions sem auth, race conditions financeiras (TOCTOU), webhooks sem HMAC/anti-replay, fail-open,
+   SQLi/RCE/SSRF, upload inseguro, brute force moderno/roubo de sessão/oráculos para IA ofensiva,
+   pipelines CI/CD vulneráveis e agentes na Trifecta Letal.
+6. **Diagnóstico puro:** aponte a falha, o cenário concreto de exploração e a direção arquitetural da
    correção em uma frase, sem reescrever arquivos.

@@ -161,9 +161,20 @@ concorrentes — o pior cenário de incidente em SaaS.
   cookie `HttpOnly; Secure; SameSite=Lax/Strict`.
 - **Revogação real:** logout só apaga no cliente; JWT stateless aceito apenas pela assinatura sem
   checar revogação/versão de token/usuário desativado.
-- **Configuração de JWT:** segredo fraco/hardcoded; não fixar `algorithms` na verificação (aceitando
-  `alg: none` ou confusão `RS256` → `HS256`); expiração longa no access token; refresh token sem
-  rotação nem detecção de reuso.
+- **Configuração de JWT e injeção de Header (`jku` / `x5u` / `jwk` / `kid`):** segredo fraco; não
+  fixar `algorithms` (aceitando `alg: none` ou confusão `RS256` → `HS256`); confiar em `jku`/`x5u`/
+  `jwk` vindos no próprio header do token (o atacante assina com sua chave privada e manda a chave
+  pública junto no JWT!); usar `header.kid` direto em `fs.readFile` (`../../dev/null` assinado com
+  string vazia) ou query SQL sem allowlist.
+- **Bypass de MFA por Token Parcial e falhas de Passkey/WebAuthn:**
+  - Etapa 1 (senha) emite um JWT usando **o mesmo segredo e `aud`** do token final, mudando só
+    `mfaPending: true`, e as rotas de API checam apenas `jwt.verify()` esquecendo de barrar tokens
+    pré-MFA!
+  - WebAuthn/Passkeys sem `challenge` aleatório de uso único no servidor, sem validar `origin` e
+    `rpId` exatos, ou mantendo rota paralela de senha/SMS fraca que contorna a Passkey obrigatória.
+- **URLs Assinadas (Signed URLs) com escopo incompleto:** assinar apenas `?expires=...` sem incluir
+  no HMAC o **verbo HTTP + caminho/ID exato do recurso + `tenant_id`**, permitindo trocar `file=a.pdf`
+  por `file=backup.sql` ou trocar `GET` por `PUT`/`DELETE` reaproveitando a assinatura válida.
 - **Session fixation e CSRF:** não regenerar sessão no login; mutações autenticadas por cookie sem
   token anti-CSRF / `SameSite` + verificação de `Origin`.
 

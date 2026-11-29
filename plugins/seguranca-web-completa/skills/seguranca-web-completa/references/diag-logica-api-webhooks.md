@@ -22,6 +22,13 @@ Duas ou dez requisições paralelas passam pelo `if` ao mesmo tempo.
   ou clique duplo duplica pagamento/pedido).
 - Transação de banco aberta **durante** chamada HTTP externa (além de segurar lock, se a chamada
   externa suceder e o commit local falhar — ou vice-versa — o estado diverge).
+- **Vazamento de Estado Global entre Requisições Concorrentes (Serverless / Node / Octane / Swoole):**
+  guardar `currentUser`, `currentTenantId`, headers de `axios` compartilhado ou cliente de banco
+  mutável em variável global/singleton de módulo fora do escopo da requisição! Em containers *warm*
+  (AWS Lambda, Vercel/Cloudflare Workers, Node longo, Laravel Octane), a Requisição B lê a sessão ou
+  o `tenant_id` da Requisição A sob tráfego simultâneo.
+- **Paginação sem teto no servidor (`?limit=9999999`):** permite que uma única chamada autenticada
+  raspe a base inteira ou derrube o processo por exaustão de memória (OOM).
 
 ### Critério
 - **FAIL:** operação de saldo/estoque/cupom/limite/pagamento permite uso múltiplo sob requisições

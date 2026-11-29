@@ -72,6 +72,13 @@ Em bancos de documento (MongoDB, CouchDB), quando o parser aceita JSON/querystri
 - **LDAP / XPath:** filtros montados por concatenação sem escape específico da RFC.
 - **CRLF / HTTP Header / SMTP Header Injection:** `\r\n` em valores de header HTTP ou assunto/remetente
   de e-mail permitindo injetar `Set-Cookie`, dividir resposta HTTP ou adicionar `Bcc:` oculto.
+- **CSV / Spreadsheet Formula Injection:** exportações `.csv`/`.xlsx` (relatórios de leads, pedidos,
+  candidatos, financeiro) gravando células iniciadas por `=`, `+`, `-`, `@`, `\t` ou `\r` sem
+  neutralização — ao abrir no Excel/Sheets, a planilha executa fórmulas externas (`=HYPERLINK(...)`)
+  e exfiltra células vizinhas!
+- **ReDoS (Regular Expression DoS):** expressões regulares com repetição aninhada ambígua
+  (`^([a-zA-Z0-9]+)+$`) avaliadas sobre input longo sem limite prévio de tamanho, travando a thread
+  de eventos com poucos bytes.
 
 ---
 

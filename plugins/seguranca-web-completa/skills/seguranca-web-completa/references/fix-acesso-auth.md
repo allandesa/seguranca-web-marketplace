@@ -106,9 +106,15 @@ fallback interno; login social sem `email_verified` não sequestra conta local.
 **Padrão:**
 - Guardar sessão em cookie `HttpOnly; Secure; SameSite=Lax` (ou `Strict`), regenerando o ID de sessão
   no login.
-- Para JWT: segredo forte em env, `algorithms: ["HS256"]` (ou `["RS256"]`) fixo no `verify`, access
-  token curto (5–15 min), refresh token rotacionado com detecção de reuso, e checagem de `tokenVersion`
-  / usuário ativo para corte imediato em demissão/bloqueio.
+- Para JWT: segredo forte em env, `algorithms` fixo no `verify`, ignorar completamente `jku`/`x5u`/
+  `jwk` do header (resolver chaves apenas de dicionário estático indexado por allowlist de `kid`),
+  access token curto (5–15 min), refresh token rotacionado com detecção de reuso e `tokenVersion`.
+- **Isolamento criptográfico do Pré-MFA e WebAuthn:** o ticket temporário entre senha e 2FA deve usar
+  **segredo distinto e `aud: "mfa_challenge"`** (nunca aceito pelo middleware geral da API!). Em
+  Passkeys/WebAuthn, gerar `challenge` CSPRNG de uso único na sessão e validar `origin` + `rpId` +
+  contador de clonagem.
+- **URLs Assinadas canônicas:** o HMAC de qualquer link temporário deve cobrir
+  `${metodoHttp}\n${caminhoRecurso}\n${tenantId}\n${expiraUnix}` comparado com `timingSafeEqual`.
 - Proteger mutações autenticadas por cookie com token anti-CSRF e/ou validação estrita do header
   `Origin` contra a origem da aplicação.
 
