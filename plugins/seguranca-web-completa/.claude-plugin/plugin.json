@@ -1,6 +1,6 @@
 {
   "name": "seguranca-web-completa",
-  "description": "Auditoria de seguranca web/API: controle de acesso, criptografia/config, injecao, upload de arquivos, prompt injection, plano de pentest e procedimento de auditoria.",
-  "version": "1.1.1",
+  "description": "Suite completa de seguranca web, API, SaaS multi-tenant, IA/MCP/RAG e supply chain/CI-CD (OWASP Top 10:2025, API Security, LGPD): auditoria exaustiva em rodadas, revisao rapida de PR/diff, blindagem de agentes/MCP, pipelines/containers e subagente read-only.",
+  "version": "2.0.0",
   "author": { "name": "Allan Carvalho" }
 }

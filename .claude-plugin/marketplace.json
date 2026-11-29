@@ -8,7 +8,7 @@
     {
       "name": "seguranca-web-completa",
       "source": "./plugins/seguranca-web-completa",
-      "description": "Auditoria de seguranca web/API: controle de acesso, criptografia/config, injecao, upload de arquivos, prompt injection, plano de pentest e procedimento de auditoria."
+      "description": "Suite de seguranca web, API, SaaS multi-tenant, IA/MCP/RAG e supply chain/CI-CD (OWASP 2025, API Top 10, LGPD): auditoria completa read-only, revisao rapida de PR, agentes/MCP, Docker/GitHub Actions e subagente auditor-seguranca."
     },
     {
       "name": "revisao-banco",

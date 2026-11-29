@@ -1,155 +1,122 @@
-# Criptografia, configuração, headers, logging e dependências
+# Criptografia, segredos, nuvem, cache, headers, logging/alertas e supply chain
 
-Reúne quatro classes do OWASP que compartilham a mesma natureza: falhas de **postura**, não de
-lógica de código. Raramente há um "bug" localizável; o problema é uma configuração ausente,
-fraca ou default.
+Reúne quatro categorias críticas do **OWASP Top 10:2025**: **A02 (Security Misconfiguration)**,
+**A03 (Software Supply Chain Failures)**, **A04 (Cryptographic Failures)** e **A09 (Security Logging
+and Alerting Failures)**.
 
 ---
 
-## 1. Falhas de criptografia (OWASP A02)
+## 1. Falhas de criptografia (OWASP A04:2025)
 
 ### a) Hashing de senha
-- **Procure:** senha em texto plano no banco (FAIL crítico imediato); hash com algoritmo
-  quebrado (MD5, SHA1 puro); hash sem salt.
-- **PASS:** algoritmo lento e específico para senha — **bcrypt, scrypt ou Argon2** — com custo/
-  rounds adequados (bcrypt ≥ 10-12; Argon2 é a recomendação atual mais forte). SHA-256 "com salt"
-  **não** é suficiente para senha — é rápido demais, feito para hash de dados, não de senha.
+- **Procure:** texto plano no banco (`FAIL` crítico imediato); MD5, SHA-1, SHA-256/SHA-512 mesmo com
+  salt (são hashes rápidos de integridade, quebráveis em massa por GPU); criptografia reversível em
+  vez de hash unidirecional.
+- **PASS:** **Argon2id** (recomendação atual primária), **bcrypt** (custo ≥ 12, atenção ao truncamento
+  acima de 72 bytes) ou **scrypt**.
 
-### b) Dados sensíveis / PII em repouso
-- **Procure:** PII (CPF, CNPJ, dados de saúde, financeiros), tokens e segredos armazenados sem
-  cifra quando o modelo de ameaça exige (host compartilhado, backup exposto, requisito LGPD).
-- **PASS:** cifra autenticada (ex.: AES-256-GCM) para os campos que precisam, com a chave em
-  variável de ambiente / cofre (KMS/Vault), **nunca no código nem no mesmo repositório**.
-- Contexto BR/LGPD: exposição de dado pessoal por falha de cripto é incidente reportável.
+### b) PII, tokens de integração e segredos em repouso
+- **Procure:** tokens OAuth de clientes, chaves de API de tenants (ex.: chave OpenAI/gateway de cada
+  empresa num SaaS), dados de saúde ou financeiros salvos em texto puro no banco; cifra sem
+  autenticação (`AES-CBC` sem HMAC, `AES-ECB` que preserva padrões, IV fixo/reutilizado); chave de
+  cifragem hardcoded no repositório.
+- **PASS:** cifra autenticada (**AES-256-GCM** ou **XChaCha20-Poly1305**) com nonce/IV aleatório
+  único por gravação e chave vinda de KMS/Vault/env com suporte a rotação (`key_version`).
 
-### c) Dados em trânsito
-- **Procure:** HTTP sem redirect para HTTPS; TLS desatualizado; ausência de HSTS; cookies sem
-  `Secure`.
-- **PASS:** HTTPS forçado (redirect + HSTS com `max-age` longo), TLS moderno, cookies `Secure`.
-
-### d) Aleatoriedade
-- **Procure:** `rand()`/`Math.random()` gerando token/segredo/senha temporária — previsível.
-- **PASS:** gerador criptograficamente seguro (CSPRNG) para qualquer valor de segurança.
+### c) Trânsito, TLS e aleatoriedade
+- **Trânsito:** HTTP sem redirect 301/308 para HTTPS; TLS < 1.2; `rejectUnauthorized: false` /
+  `CURLOPT_SSL_VERIFYPEER => false` / `verify=False` desativando validação de certificado TLS em
+  chamadas externas (abre MITM imediato!).
+- **Aleatoriedade:** `Math.random()`, `rand()`, `mt_rand()`, `uniqid()` ou `UUIDv1` (baseado em
+  timestamp + MAC) gerando tokens de senha, códigos OTP, chaves de API ou `state` OAuth.
+- **PASS:** TLS 1.2/1.3 validado de ponta a ponta + HSTS + CSPRNG (`crypto.randomBytes`,
+  `random_bytes`, `secrets.token_urlsafe`).
 
 ---
 
-## 2. Segredos e configuração (OWASP A05)
+## 2. Segredos, configuração, proxies, cache e nuvem (OWASP A02:2025)
 
-### a) Segredos no código-fonte
-- **Procure:** chaves de API, senhas de banco, segredo de JWT, credenciais de cloud hardcoded no
-  código ou commitados no repositório; `.env` versionado (não está no `.gitignore`).
-- **FAIL:** qualquer segredo em texto no repositório. Repositório privado **não** é proteção —
-  vaza por fork, backup, acesso indevido, histórico do git.
-- **Ação:** segredo exposto no histórico do git é **considerado comprometido** — a correção não é
-  só remover, é **rotacionar a credencial**. Aponte isso.
-- **PASS:** segredos em variáveis de ambiente / cofre; `.env` no `.gitignore`; `.env.example`
-  apenas com placeholders.
-- **Ao reportar, nunca cole o valor do segredo** — só `arquivo:linha` + o tipo de credencial (ver
-  exceção à regra de evidência no `SKILL.md`).
+### a) Segredos no código, histórico git e bundle frontend
+- **No repositório:** chaves privadas, senhas de banco, `JWT_SECRET`, tokens de mensageria/cloud em
+  código ou `.env` versionado. Repositório privado **não** protege — segredo que entrou no histórico
+  git está **comprometido** e exige **rotação**, não apenas `git rm`. *(Lembrete: no relatório, cite
+  apenas `arquivo:linha` + tipo da credencial, nunca o valor.)*
+- **No bundle JS entregue ao navegador:** segredo de servidor prefixado com `NEXT_PUBLIC_*`,
+  `VITE_*`, `REACT_APP_*`, `NUXT_PUBLIC_*`, `EXPO_PUBLIC_*`, injetado via `DefinePlugin`, ou
+  devolvido inteiro por rota `/api/config`.
 
-### a.1) Segredo vazando pro bundle do frontend
-Vetor distinto do anterior: a variável existe só em `.env`/config do servidor, mas é **injetada no
-JS enviado ao navegador** por engano — qualquer um vê via devtools/`view-source`, sem precisar de
-acesso ao repositório.
-- **Procure:** prefixo de env var que o framework expõe ao client por convenção (`NEXT_PUBLIC_*`
-  no Next.js, `VITE_*` no Vite, `REACT_APP_*` no CRA) aplicado a um segredo real (chave de API
-  privada, segredo de servidor) em vez de só a valores já públicos; `DefinePlugin`/webpack
-  injetando env inteiro no bundle; chamada de API que devolve o objeto de config completo do
-  servidor (incluindo chaves) para o cliente.
-- **FAIL:** segredo de servidor acessível no bundle JS entregue ao navegador (inspecione o
-  JS compilado/minificado, não só o código-fonte — o segredo pode não aparecer no source mas
-  aparecer no build).
-- **PASS:** só valores já públicos (ex.: chave pública de analytics) usam o prefixo client-side;
-  segredo de servidor nunca atravessa para o bundle.
+### b) Spoofing de IP em proxy reverso (`X-Forwarded-For` / `trust proxy`)
+- **Procure:** aplicação lendo `req.headers['x-forwarded-for']` cru ou `app.set('trust proxy', true)`
+  irrestrito quando a aplicação pode ser acessada fora do load balancer, ou lendo o primeiro IP da
+  lista sem descartar cabeçalhos injetados pelo cliente.
+- **Impacto:** o atacante envia `X-Forwarded-For: 1.2.3.4` diferente a cada tentativa, **anulando
+  completamente o rate limit por IP**, forjando auditoria de logs e contornando allowlists de IP!
 
-### b) CORS
-- **Procure:** `Access-Control-Allow-Origin: *` combinado com credenciais, ou `origin: true`
-  (reflete qualquer origem) — abre a API para qualquer site.
-- **PASS:** allowlist de origens vinda de configuração/env, não wildcard quando há credenciais.
+### c) Web Cache Deception e Cache Poisoning
+- **Procure:** rotas autenticadas ou que devolvem PII/tokens sem `Cache-Control: private, no-store`
+  atrás de CDN/Cloudflare/Nginx cache; ou uso de headers não cacheados (`X-Forwarded-Host`,
+  `X-Original-URL`) para montar links/scripts na resposta HTML pública (Cache Poisoning).
 
-### c) Erros verbosos
-- **Procure:** stack trace, query SQL, caminho de arquivo, versão de framework vazando na resposta
-  de erro em produção. (No seu contexto ASP Classic, isto se liga direto ao `existingResponse`/
-  página de erro customizada — erro verboso entrega mapa do sistema ao atacante.)
-- **PASS:** erro genérico ao cliente em produção; detalhe só no log server-side.
+### d) Buckets Cloud (S3 / GCS / Cloudflare R2 / Azure Blob) e CORS
+- **Buckets:** bucket de documentos/backups/uploads de clientes com leitura ou listagem pública
+  aberta, sem `BlockPublicAccess`, ou CORS `*` permitindo leitura autenticada indevida.
+- **CORS da API:** `Access-Control-Allow-Origin: *` tentado junto de credenciais, `origin: true`
+  (refletindo qualquer `Origin` com `Access-Control-Allow-Credentials: true`), ou regex de subdomínio
+  sem escapar ponto/âncora (`/^https:\/\/.*meudominio\.com/` aceita `https://evilmeudominio.com`!).
 
-### d) Superfície exposta
-- Endpoints de admin/debug/monitoração (phpinfo, actuator, painéis) acessíveis publicamente;
-  listagem de diretório habilitada; métodos HTTP desnecessários (TRACE, PUT) abertos.
-- **PASS:** superfície mínima; painéis atrás de auth/rede interna; listagem de diretório off.
+### e) Erros verbosos e superfície administrativa exposta
+- Stack trace, SQL, paths internos, páginas de debug (Laravel Ignition/Telescope, Symfony Profiler,
+  Django `DEBUG=True`, Spring Actuator `/env` `/heapdump`, `phpinfo()`, Swagger de API interna)
+  acessíveis em produção; listagem de diretórios ligada; DNS órfão apontando para serviço desativado
+  (*subdomain takeover*).
 
 ---
 
 ## 3. Cabeçalhos de segurança HTTP
 
-Baratos, alto retorno, frequentemente ausentes. Procure e recomende:
-
 | Header | Protege contra | Valor de referência |
 |---|---|---|
-| `Content-Security-Policy` | XSS, injeção de recurso | Restritiva; evitar `unsafe-inline` em script |
-| `Strict-Transport-Security` | Downgrade p/ HTTP | `max-age=31536000; includeSubDomains` |
+| `Content-Security-Policy` | XSS, exfiltração, clickjacking | `default-src 'self'; script-src 'self' 'nonce-...'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` |
+| `Strict-Transport-Security` | Downgrade HTTP / SSL stripping | `max-age=31536000; includeSubDomains` |
 | `X-Content-Type-Options` | MIME sniffing | `nosniff` |
-| `X-Frame-Options` / CSP `frame-ancestors` | Clickjacking | `DENY` ou allowlist |
-| `Referrer-Policy` | Vazamento de URL | `strict-origin-when-cross-origin` |
-| `Permissions-Policy` | Abuso de APIs do browser | Desabilitar câmera/mic/geo se não usa |
-
-Existem middlewares que setam a maioria de uma vez (Helmet no Node, equivalentes por stack), mas o
-princípio é o mesmo em qualquer servidor — dá pra setar direto na config do IIS/Apache/Nginx.
+| `Referrer-Policy` | Vazamento de query/token em Referer | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | Abuso de câmera, mic, geo, USB | `camera=(), microphone=(), geolocation=()` |
+| `Cache-Control` *(em rotas privadas)* | Web Cache Deception / cache compartilhado | `private, no-store, max-age=0` |
 
 ---
 
-## 4. Logging e monitoração (OWASP A09)
+## 4. Logging e Alertas de Segurança (OWASP A09:2025)
 
-Falha dupla: **não logar o que importa** (cego a ataque em andamento) e **logar o que não devia**
-(PII/segredo virando novo vazamento).
+A edição 2025 renomeou a categoria para **Logging and Alerting**: gravar log que ninguém monitora não
+contém ataque em curso.
 
 ### O que procurar
-- **Eventos de segurança logados?** Login (sucesso/falha) com IP e timestamp, acesso negado
-  (403), rate limit atingido, ações administrativas, modificações de dado sensível. Ausência =
-  cego a incidente (foi exatamente o gap num incidente anterior — sem log de evento, a origem do
-  ataque fica invisível).
-- **PII/segredo no log?** Senha, token, CPF, e-mail em texto no log = novo vetor de vazamento.
-  Devem ser **mascarados**.
-- **Integridade e retenção.** Logs graváveis/apagáveis pelo próprio usuário da aplicação; sem
-  rotação; sem centralização.
-
-### Critério
-- **WARN/FAIL:** eventos de segurança não logados, OU PII/segredo em texto no log.
-- **PASS:** eventos de segurança logados com contexto; PII mascarada; logs protegidos e rotados.
+- **Cegueira de auditoria:** ausência de trilha estruturada para login (sucesso/falha), troca de
+  senha/MFA, `401/403` repetidos, falha de assinatura de webhook, exportação em massa de dados e
+  ações administrativas (quem fez, `tenant_id`, recurso antes/depois, IP real, `request_id`).
+- **Log virando vazamento:** senha, bearer token, cookie, chave de API, cartão ou CPF puro gravados em
+  `console.log`/arquivos/APM (ex.: logar `req.body` ou `req.headers` inteiros!).
+- **Log Injection:** quebras de linha (`\n`, `\r`) ou sequências ANSI não sanitizadas em logs texto.
+- **Ausência de alertas ativos:** picos de `401/403/429/500`, múltiplos resets de senha ou acessos
+  cross-tenant negados sem disparo de alerta operacional.
 
 ---
 
-## 5. Componentes vulneráveis (OWASP A06)
+## 5. Supply Chain, dependências, CI/CD e containers (OWASP A03:2025)
 
-### O que procurar
-- Dependências desatualizadas com CVE conhecida (`npm audit`, `composer audit`, equivalentes).
-- Framework/runtime fora de suporte (ex.: versões de PHP/Node em EOL, Zend Framework — que está
-  descontinuado, o que reforça o valor da migração que você já conduz).
-- `lock file` não commitado (build não reproduzível → versão vulnerável entra sem controle).
+Para mergulho profundo em pipelines e infraestrutura, acione também a skill `seguranca-supply-chain-cicd`.
+Na auditoria geral, verifique sempre:
 
-### Critério
-- **FAIL:** dependência com CVE crítica/alta explorável no caminho usado; runtime em EOL exposto.
-- **WARN:** desatualização sem CVE crítica confirmada, ou audit não roda no CI.
-- **PASS:** deps atualizadas, audit no pipeline, lock file versionado, runtime suportado.
-
-### Nota sobre legado sem suporte (relevante ao seu contexto)
-ASP Classic e Zend descontinuado não recebem patch. Para esses, a mitigação não é "atualizar a
-dependência" (não há) — é **compensar por camada**: WAF/regras no servidor, isolamento de rede,
-egress restrito, e priorizar a migração dos módulos mais expostos. Trate a existência do legado em
-EOL como risco documentado, não como algo "resolvível" no próprio legado.
-
----
-
-## Resumo
-
-| Classe | Falha típica | Defesa |
-|---|---|---|
-| Cripto senha | MD5/SHA1/plaintext | bcrypt/scrypt/Argon2 |
-| PII repouso | Sem cifra | AES-GCM + chave em cofre/env |
-| Trânsito | HTTP, sem HSTS | HTTPS forçado + HSTS |
-| Segredos | Hardcoded/commitado | Env/cofre; rotacionar se vazou |
-| CORS | Wildcard c/ credenciais | Allowlist de origem |
-| Erros | Stack trace em prod | Erro genérico ao cliente |
-| Headers | Ausentes | CSP/HSTS/nosniff/frame |
-| Logging | Sem evento ou com PII | Logar segurança, mascarar PII |
-| Deps | CVE/EOL | Audit no CI; compensar legado por camada |
+- **Dependências e runtimes:** pacotes com CVEs exploráveis (`npm audit`, `composer audit`,
+  `pip-audit`, `govulncheck`), ausência de lockfile commitado, scripts `postinstall` suspeitos, ou
+  runtime/framework em End-of-Life (PHP/Node antigos, ASP Classic, Zend Framework 1/2).
+- **Pipelines CI/CD (`.github/workflows`, `.gitlab-ci.yml`):** interpolação direta de `${{ github.event.* }}`
+  em blocos `run:` (command injection no runner), `pull_request_target` fazendo checkout do PR,
+  actions de terceiros sem pinagem por commit SHA e `GITHUB_TOKEN` sem `permissions:` restrito.
+- **Docker / Compose:** container rodando como `root`, segredos em `ARG`/`ENV` do `Dockerfile`,
+  falta de `.dockerignore` copiando `.env`/`.git` para a imagem, e portas de banco/Redis publicadas
+  em `0.0.0.0` no `docker-compose.yml` (`"5432:5432"` ou `"6379:6379"` expõe a porta na internet em
+  VPS Linux mesmo com `ufw` ativo — o correto é `"127.0.0.1:5432:5432"` ou rede interna sem `ports`).
+- **Legado em EOL:** quando não há patch do fornecedor, exija **controles compensatórios explícitos**
+  (isolamento de rede, WAF, egress bloqueado, proxy autenticador na frente) e registre como risco
+  residual formal.

@@ -1,171 +1,174 @@
 ---
 name: seguranca-web-completa
 description: >
-  Auditoria de segurança completa e autossuficiente de aplicação web/API, agnóstica de stack
-  (PHP/ASP Classic/Zend/Laravel, Node/Bun, Python, .NET). Cobre todas as classes OWASP: controle
-  de acesso e IDOR, injeção SQL/NoSQL/comando/LDAP, XSS, SSRF, upload inseguro, path traversal e
-  permissões de pasta/arquivo, criptografia, segredos, config e headers, auth e sessão, logging,
-  dependências, prompt injection em IA/LLM/agente, e LGPD. Opera READ-ONLY por padrão (só
-  diagnostica, com evidência rastreada por arquivo:linha), suporta auditoria em rodadas, faz
-  inventário exaustivo de rotas, e só escreve correções sob pedido explícito. Use SEMPRE que
-  pedir: auditoria ou revisão de segurança, pentest, análise de vulnerabilidades, "é seguro?",
-  checar OWASP, revisar rota/endpoint/upload, IDOR, SQL injection, XSS, permissões de arquivo,
-  segurança de feature com IA, ou avaliar risco antes de produção. Use também proativamente ao
-  descrever feature que recebe input, faz upload, monta query, expõe rota ou usa LLM.
+  Auditoria completa de segurança e hardening de aplicação web, API e SaaS multi-tenant, agnóstica
+  de stack (PHP/ASP Classic/Zend/Laravel, Node/Bun/Next.js, Python, Go, .NET, Java). Cobre OWASP
+  Top 10:2025, OWASP API Security Top 10 e LGPD: controle de acesso, BOLA/IDOR, isolamento
+  multi-tenant, OAuth2/OIDC/SSO e Open Redirect, lógica de negócio e race conditions (TOCTOU),
+  webhooks (HMAC/replay), GraphQL/WebSockets/Server Actions/RSC, injeção (SQL/NoSQL/comando/LDAP/
+  SSTI/CRLF), desserialização insegura, XXE, XSS, SSRF (DNS rebinding/IPv6), upload/Zip Slip/
+  symlink/permissões, criptografia, segredos, buckets cloud, cache deception, headers, logging e
+  alertas, supply chain/CI-CD/containers e IA/LLM/MCP/RAG. Opera READ-ONLY por padrão com
+  inventário exaustivo e evidência arquivo:linha; só escreve correções sob pedido explícito. Use
+  SEMPRE em pedidos de auditoria completa de segurança, pentest, varredura OWASP, "é seguro?",
+  avaliação pré-produção ou hardening. Para revisão rápida de PR/diff use revisao-seguranca-pr (ou
+  checklist.md); para mergulho dedicado em IA/MCP/RAG use seguranca-ia-agentes; para CI/CD,
+  containers e dependências use seguranca-supply-chain-cicd.
 ---
 
 # Segurança Web — Auditoria Completa
 
 ## O que esta skill é
 
-Uma skill **autossuficiente** de segurança. Ela diagnostica todas as classes de falha de uma
-aplicação web/API e, quando pedido, corrige. Não depende de nenhuma outra skill.
+A skill central de auditoria e hardening do pacote. Ela diagnostica todas as classes de falha de uma
+aplicação web, API ou SaaS multi-tenant — do código ao servidor — e, quando pedido, aplica a
+correção com testes de regressão.
 
-Dois modos, e o diagnóstico é sempre o padrão:
+Funciona de forma **autossuficiente** e também coordena as skills irmãs do mesmo plugin quando o
+escopo pede especialização rápida:
+- Revisão enxuta de PR, diff ou feature em construção → `checklist.md` (ou skill `revisao-seguranca-pr`).
+- Arquitetura profunda de agentes, MCP, RAG e LLMs → skill `seguranca-ia-agentes`.
+- Pipelines CI/CD (GitHub Actions/GitLab), Docker/Compose e supply chain → skill `seguranca-supply-chain-cicd`.
+
+Dois modos na auditoria completa, sendo o diagnóstico sempre o padrão:
 
 - **Modo AUDITORIA (padrão, READ-ONLY):** mapeia e classifica falhas com evidência rastreada.
-  Não toca em arquivo, não roda o servidor, não escreve correção.
+  Não toca em arquivo, não sobe servidor, não escreve correção.
 - **Modo CORREÇÃO (só sob pedido explícito):** entra apenas quando o usuário disser claramente
-  "corrija", "implemente o fix", "aplique o hardening". Enquanto ele não pedir, a skill permanece
-  em diagnóstico — achou falha, descreve a falha, não escreve o conserto.
+  "corrija", "implemente o fix", "aplique o hardening". Enquanto ele não pedir, achou falha =
+  descreve a falha, não escreve o conserto.
 
 ## Princípios não negociáveis
 
 1. **Evidência ou nada.** Todo achado aponta `arquivo:linha` + o trecho que prova. Toda afirmação
-   de "protegido" cola o código que protege. Sem evidência rastreada = **NÃO VERIFICADO**, nunca
-   "OK". Isso vale nos dois sentidos: não afirme falha sem localizar, nem segurança sem colar a
+   de "protegido" cola o código que protege. Sem evidência rastreada = **⚪ NÃO VERIFICADO (`N-V`)**,
+   nunca "OK". Vale nos dois sentidos: não afirme falha sem localizar, nem segurança sem colar a
    defesa.
-   **Exceção:** para segredo/credencial exposta, a evidência é `arquivo:linha` + o **tipo** da
-   credencial (ex.: "chave de API da Stripe", "senha de banco") — **nunca o valor em si**. Colar o
-   valor no relatório cria um segundo vazamento (o próprio relatório passa a guardar o segredo).
+   **Exceção obrigatória:** para segredo/credencial exposta, a evidência é `arquivo:linha` + o
+   **tipo** da credencial (ex.: "chave privada Stripe", "senha do Postgres") — **nunca o valor em
+   si**. Colar o segredo no relatório cria um segundo vazamento.
 
 2. **Ausência de prova não é prova de segurança.** Não achar a falha pode ser ausência dela — ou
-   que você não olhou no lugar certo. Declare a cobertura real. Nenhuma auditoria de escopo
-   parcial autoriza dizer "o sistema está seguro".
+   falta de cobertura. Declare a cobertura real. Nenhuma auditoria autoriza dizer "o sistema está
+   seguro".
 
-3. **Severidade = probabilidade × impacto × alcance.** A mesma falha é crítica numa rota pública
-   e média atrás de auth de admin. Contextualize pelo alcance do atacante e pela sensibilidade do
-   dado, nunca pela gravidade teórica isolada.
+3. **Severidade = probabilidade × impacto × alcance.** A mesma falha é crítica numa rota pública e
+   média atrás de auth administrativa real. Contextualize pelo alcance do atacante, pelo isolamento
+   entre tenants e pela sensibilidade do dado — nunca pela gravidade teórica isolada.
 
-4. **Diagnóstico e correção não se misturam.** Auditar e consertar na mesma passada é o dev
-   revisando o próprio PR — o viés mascara a falha. Diagnostica com evidência; corrige depois, se
-   e quando pedido.
+4. **Diagnóstico e correção não se misturam.** Auditar e consertar na mesma passada é revisar o
+   próprio PR: o viés esconde o furo. Diagnostica com evidência; corrige depois, se pedido.
 
 ## Fluxo de trabalho
 
-### Passo 0 — Definir o modo e o escopo (pergunte no início)
+### Passo 0 — Definir modo e escopo (pergunte no início)
 
-No começo de cada auditoria, estabeleça:
-- **Rodada única ou por rodadas?** Alvo grande audita-se por classe, uma de cada vez, com
-  relatório e revisão entre elas — fatiar evita varredura rasa. Alvo pequeno cabe numa rodada.
-  Ver `references/procedimento-auditoria.md` (seção rodadas).
-- **Escopo:** qual aplicação/módulo, o que está incluído e excluído.
+No começo de cada auditoria completa, estabeleça:
+- **Rodada única ou por rodadas?** Alvo grande audita-se por classe (até 7 rodadas), com relatório
+  e parada entre elas — fatiar evita varredura rasa. Alvo pequeno cabe numa rodada. Ver
+  `references/procedimento-auditoria.md`.
+- **Escopo:** quais módulos/serviços entram e quais ficam de fora.
 
-Confirme a trava READ-ONLY explicitamente ao usuário antes de começar.
+Confirme explicitamente a trava `READ-ONLY` ao usuário antes de iniciar (ou delegue a varredura ao
+subagente `auditor-seguranca`, que já nasce sem ferramentas de escrita).
 
-### Passo 1 — Reconhecimento e baseline
+### Passo 1 — Reconhecimento, mapa de dados e baseline
 
-Mapeie a stack (linguagem/framework, camada de dados, mecanismo de auth, servidor web) e a
-superfície (rotas, o que recebe input, o que faz upload, o que toca o filesystem, o que fala com
-serviços externos, onde há IA/LLM). **Mapeie também os dados sensíveis:** quais existem (PII,
-senha, dado financeiro/saúde, segredo), por onde circulam, onde ficam armazenados e quem/o que
-pode acessá-los — esse mapa é o que alimenta a priorização por raio de dano (
-`references/procedimento-auditoria.md`) e a seção de LGPD. Depois, para a classe da rodada,
-**documente o padrão pretendido** em uma frase ("O padrão de auth é X") — o baseline contra o qual
-você detecta desvio. Método detalhado em `references/procedimento-auditoria.md`.
+Mapeie a stack (linguagem/framework, banco/ORM, mecanismo de auth/sessão, multi-tenancy, fila/cache,
+servidor web/cloud, CI/CD) e a superfície (rotas HTTP, Server Actions/RPC, GraphQL, WebSockets,
+webhooks, uploads, integrações externas, features de IA/MCP). **Mapeie os dados sensíveis:** quais
+existem (PII, credenciais, financeiro, saúde, chaves), por onde circulam, onde repousam e quem os
+acessa — isso alimenta a priorização por raio de dano e a conformidade LGPD. Para a classe da
+rodada, **documente o padrão pretendido em uma frase** ("O baseline de auth/tenant é X"). Detalhes
+em `references/procedimento-auditoria.md`.
 
 ### Passo 2 — Inventário exaustivo
 
-Liste **todos** os pontos da classe, sem amostragem. Para rotas: tabela `Método | Path |
-Arquivo:linha | Handler`, não pule nenhuma. Sinalize o que é montado dinamicamente (rotas por
-spread, queries construídas em runtime) — o que escapa do inventário estático é risco por si só.
+Liste **todos** os pontos da classe, sem amostragem, apoiando-se nos padrões determinísticos de
+busca (`rg`/grep) de `references/procedimento-auditoria.md` (seção 6). Para rotas/actions: tabela
+`Método/Tipo | Path/Action | Arquivo:linha | Handler`. Sinalize o que é montado dinamicamente
+(rotas geradas em runtime, SQL dinâmico, includes variáveis) — o que escapa do inventário estático
+já é risco.
 
 ### Passo 3 — Auditar por classe (rastrear proteção real + colar evidência)
 
-Para cada item do inventário, rastreie a cadeia que efetivamente roda antes do ponto sensível e
-cole o trecho real. Classifique com o semáforo (🔴 sem proteção / 🟠 parcial / 🟡 suspeito /
-🟢 protegida-com-evidência / ⚪ não verificado) e a confiança (CONFIRMADO / SUSPEITO). Consulte a
-referência da classe:
+Para cada item do inventário, rastreie a cadeia real que executa antes do ponto sensível e cole o
+trecho. Classifique pelo semáforo e rotule a confiança conforme a referência da classe:
 
-| Classe | Referência de diagnóstico |
+| Classe (OWASP Web 2025 / API / GenAI) | Referência de diagnóstico |
 |---|---|
-| Auth, autorização, IDOR, RBAC, sessão, JWT | `references/diag-controle-acesso.md` |
-| Injeção SQL/NoSQL/comando/LDAP, XSS, SSRF, prototype pollution | `references/diag-injecao.md` |
-| Upload, path traversal, permissões de pasta/arquivo, LFI/RFI | `references/diag-upload-arquivos.md` |
-| Cripto, segredos, config, headers, CORS, logging, deps | `references/diag-cripto-config.md` |
-| Prompt injection / IA / LLM / agente | `references/ia-prompt-injection.md` |
+| Auth, autorização, BOLA/IDOR, multi-tenant, RBAC, OAuth2/OIDC, sessão, JWT, BOPLA (A01, A07) | `references/diag-controle-acesso.md` |
+| Lógica de negócio, race conditions (TOCTOU), fail-open, webhooks, GraphQL, WS, Server Actions/RSC (A06, A10) | `references/diag-logica-api-webhooks.md` |
+| Injeção SQL/NoSQL/comando/LDAP/SSTI/CRLF, desserialização, XXE, XSS, SSRF, prototype pollution (A01, A05, A08) | `references/diag-injecao.md` |
+| Upload, Zip Slip/Zip Bomb, path traversal, symlinks, permissões de pasta/arquivo, LFI/RFI (A01, A02, A05) | `references/diag-upload-arquivos.md` |
+| Cripto, segredos, buckets cloud, cache deception, CORS, headers, erros, logging/alerta, deps (A02, A03, A04, A09) | `references/diag-cripto-config.md` |
+| Prompt injection, agentes, MCP (tool poisoning), RAG cross-tenant, consumo/DoW (OWASP LLM/Agentic/MCP) | `references/ia-prompt-injection.md` (e skill `seguranca-ia-agentes`) |
+| Pipelines CI/CD, GitHub Actions, lockfiles, scripts de pacote, Docker/Compose (A03 Supply Chain) | skill `seguranca-supply-chain-cicd` |
 
-### Passo 4 — Teste ativo (opcional, só com autorização)
+### Passo 4 — Teste ativo (opcional, só com autorização explícita)
 
-Se o usuário quer confirmar explorabilidade (sair de 🟡 SUSPEITO para 🔴 CONFIRMADO), use
-`references/pentest-plano.md`. Atenção à fronteira ética lá descrita: só alvo próprio ou com
-autorização por escrito, e teste ativo **quebra a trava read-only** — exige "sim" explícito do
-usuário, porque faz chamadas contra o alvo.
+Para confirmar explorabilidade (promover `🟡 WARN / SUSPEITO` a `🔴 FAIL / CONFIRMADO`), siga
+`references/pentest-plano.md`. Respeite a fronteira ética: só alvo próprio ou com autorização por
+escrito, e peça **"sim" explícito** ao usuário antes de disparar qualquer requisição contra o alvo,
+pois teste ativo sai do modo passivo.
 
-### Passo 5 — Relatório e parada
+### Passo 5 — Relatório e parada obrigatória
 
-Produza o relatório no formato de `references/relatorio-template.md`: inventário completo,
-achados priorizados por raio de dano com cenário de exploração concreto, cobertura honesta e risco
-residual. **Ao terminar a rodada, pare e aguarde revisão.** Não emende com correções.
+Entregue o relatório seguindo `references/relatorio-template.md`: escopo honesto, inventário
+completo, tabela-resumo, achados detalhados por raio de dano, score, ordem de correção, risco
+residual e LGPD. **Ao terminar a rodada, pare e aguarde revisão.** Nunca emende com código de
+correção.
 
-### Passo 6 — Correção (SÓ quando o usuário pedir explicitamente)
+### Passo 6 — Correção + testes de regressão (SÓ quando pedido explicitamente)
 
-Quando — e apenas quando — o usuário pedir o conserto, saia do read-only e entre em correção.
-Use as referências `fix-*`, aplicando o padrão adaptado à stack + o critério de aceitação, sem
-quebrar o que funciona, e reexecutando o teste relevante para confirmar que o furo fechou.
+Somente após pedido explícito do usuário, saia do `READ-ONLY` e aplique a referência `fix-*`
+correspondente, incluindo os **testes automatizados de regressão obrigatórios** do final de cada
+arquivo `fix-*`:
 
 | Classe a corrigir | Referência de correção |
 |---|---|
-| SQLi, XSS, comando, SSRF, prototype pollution | `references/fix-injecao.md` |
-| Upload, path traversal, permissões de pasta | `references/fix-upload-arquivos.md` |
-| Auth, IDOR, RBAC, sessão, JWT, rate limit | `references/fix-acesso-auth.md` |
-| Cripto, segredos, headers, CORS, logging, deps, LGPD | `references/fix-cripto-config.md` |
-| Prompt injection / IA | `references/ia-prompt-injection.md` (seção correção) |
+| Auth, IDOR, multi-tenant, RBAC, OAuth2/OIDC, sessão, JWT, rate limit, DTO de saída | `references/fix-acesso-auth.md` |
+| Race conditions (TOCTOU), negócio, fail-closed, webhooks HMAC, GraphQL, WS, Server Actions/RSC | `references/fix-logica-api-webhooks.md` |
+| SQLi, NoSQLi, XSS, comando, SSRF (anti-DNS-rebinding), desserialização, XXE, prototype pollution | `references/fix-injecao.md` |
+| Upload, anti-Zip-Slip, EXIF, path traversal (`realpath`), permissões de pasta/servidor | `references/fix-upload-arquivos.md` |
+| Cripto, segredos, buckets cloud, cache headers, HTTP headers, CORS, erros, logging/alerta, LGPD | `references/fix-cripto-config.md` |
+| Prompt injection, trifecta, Dual-LLM, MCP, RAG, limites de consumo | `references/ia-prompt-injection.md` (e skill `seguranca-ia-agentes`) |
 
-## Calibração de certeza (rotule cada achado)
+## Semáforo, status e calibração de confiança
 
-- **CONFIRMADO:** rastreei a cadeia inteira, colei a evidência, o caminho de exploração é claro.
-- **SUSPEITO:** o padrão inseguro está presente mas não confirmei a exploração end-to-end. WARN.
-- **NÃO VERIFICADO:** não tive acesso/certeza. Declare o gap; nunca chute 🟢.
-- **Nunca** escreva "o sistema está seguro". Escreva: "não encontrei falha nas classes X, Y, Z no
-  escopo auditado; as classes/módulos W não foram cobertos".
+Cada item auditado recebe um **Semáforo/Status**; cada achado (`FAIL`/`WARN`) recebe uma **Confiança**:
+
+- **Semáforo e Status:**
+  - 🔴 **SEM PROTEÇÃO (`FAIL`)** — controle ausente em operação sensível.
+  - 🟠 **PARCIAL (`FAIL` ou `WARN`)** — tem uma camada, mas falta outra crítica (ex.: autentica mas não isola tenant/posse).
+  - 🟡 **SUSPEITO (`WARN`)** — padrão inseguro localizado, exploração ponta a ponta não confirmada.
+  - 🟢 **PROTEGIDA (`PASS`)** — controle presente e comprovado com trecho colado.
+  - ⚪ **NÃO VERIFICADO (`N-V`)** — sem acesso ao código/configuração real; nunca assuma `🟢 PASS`. (`N/A` aplica-se apenas a classes inexistentes no alvo, ex.: GraphQL num sistema sem GraphQL.)
+- **Confiança (para achados 🔴/🟠/🟡):**
+  - **CONFIRMADO:** cadeia inteira rastreada com evidência e caminho claro de exploração.
+  - **SUSPEITO:** indício concreto no código, pendente de confirmação dinâmica ou de contexto externo.
+- **Proibido escrever "o sistema está seguro".** Escreva: *"Não foram encontradas falhas nas classes X, Y, Z dentro do escopo auditado; as classes/módulos W permanecem sem veredito."*
 
 ## Antipadrões a apontar sempre
 
-- Validação só no frontend como controle de acesso — o backend é a fronteira real.
-- Tratar ORM como imunidade a SQLi (raw/query builder mal usado injeta igual).
-- Blocklist de extensão/Content-Type em upload (a defesa é allowlist + conteúdo real).
-- "Usamos UUID, então não tem IDOR" — UUID reduz enumeração, não é a defesa; a defesa é checar
-  posse no servidor.
-- "Está atrás de login, é seguro" — IDOR e escalação vivem exatamente aí.
-- Endpoint de automação (webhook/n8n) "aberto porque é interno" — "interno" some no primeiro proxy
-  mal configurado; ele precisa de credencial de verdade.
-- Segredo no código "porque o repo é privado" — repo privado vaza; segredo que esteve no git está
-  comprometido e precisa rotação.
-- SHA-256+salt para senha (a defesa é bcrypt/scrypt/Argon2).
-- Implementar hash, cifra, token ou verificação de assinatura **própria** em vez de usar biblioteca
-  consolidada ("rolar a própria cripto/auth") — mesmo bem-intencionado, costuma ter furo que a lib
-  testada não tem.
+- Controle de acesso ou validação só no frontend — o backend é a única fronteira real.
+- Receber `tenant_id` / `organization_id` / `user_id` do `body` ou da query string em vez de derivá-lo da sessão autenticada no servidor.
+- Função `'use server'` (Server Action) tratada como função privada — ela é um endpoint POST público.
+- `SELECT` seguido de `if` e `UPDATE` separado para saldo/cupom/estoque sem lock nem update condicional atômico (TOCTOU).
+- Bloco `catch` que loga o erro e deixa a requisição seguir (*fail-open*).
+- Tratar ORM como imunidade a SQLi (`whereRaw`, `DB::raw`, `$queryRawUnsafe` injetam igual).
+- Blocklist de extensão/Content-Type em upload, ou `path.resolve` sem `realpath` contra symlinks.
+- "Usamos UUID, então não tem IDOR" — UUID reduz enumeração; a defesa é checar posse/tenant no servidor.
+- "Está atrás de login, é seguro" — BOLA/IDOR, escalação vertical e vazamento cross-tenant moram exatamente na área logada.
+- Webhook ou endpoint de automação "aberto porque é interno" — precisa de HMAC sobre `rawBody` + anti-replay ou credencial forte.
+- Segredo no git "porque o repositório é privado" — esteve no histórico, está comprometido: rotacione.
+- SHA-256+salt para senha (use Argon2id/bcrypt/scrypt) ou criptografia/auth caseira no lugar de biblioteca consolidada.
 - Afirmar segurança sem colar o trecho que protege.
 
-## Arquivos de referência
+## Arquivos desta skill
 
-Procedimento (leia sempre no início):
-- `references/procedimento-auditoria.md` — contrato read-only, rodadas, baseline, inventário
-  exaustivo, semáforo de classificação, priorização por raio de dano.
-
-Diagnóstico por classe:
-- `references/diag-controle-acesso.md` — auth, IDOR, RBAC, escalação, sessão, JWT, trust no front.
-- `references/diag-injecao.md` — SQL/NoSQL/comando/LDAP/SSTI, XSS, SSRF, prototype pollution.
-- `references/diag-upload-arquivos.md` — upload, path traversal, permissões, LFI/RFI.
-- `references/diag-cripto-config.md` — cripto, segredos, CORS, headers, logging, deps.
-- `references/ia-prompt-injection.md` — prompt injection direto/indireto, extração, trifecta,
-  consumo/denial-of-wallet (diagnóstico e correção).
-
-Teste e relatório:
-- `references/pentest-plano.md` — teste ativo por classe, ferramentas, fronteira ética.
-- `references/relatorio-template.md` — template do relatório de achados.
-
-Correção (só no modo correção):
-- `references/fix-injecao.md`, `references/fix-upload-arquivos.md`,
-  `references/fix-acesso-auth.md`, `references/fix-cripto-config.md`.
+- Revisão rápida de PR/bot: `checklist.md`
+- Procedimento e padrões `rg`/grep: `references/procedimento-auditoria.md`
+- Diagnóstico: `references/diag-controle-acesso.md`, `references/diag-logica-api-webhooks.md`, `references/diag-injecao.md`, `references/diag-upload-arquivos.md`, `references/diag-cripto-config.md`, `references/ia-prompt-injection.md`
+- Teste ativo e relatório: `references/pentest-plano.md`, `references/relatorio-template.md`
+- Correção e regressão: `references/fix-acesso-auth.md`, `references/fix-logica-api-webhooks.md`, `references/fix-injecao.md`, `references/fix-upload-arquivos.md`, `references/fix-cripto-config.md`

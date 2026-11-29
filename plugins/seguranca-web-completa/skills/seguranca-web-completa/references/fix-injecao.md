@@ -1,123 +1,135 @@
-# Correção — injeção (SQLi, XSS, comando, SSRF, prototype pollution)
+# Correção — injeção, desserialização, XXE, XSS e SSRF
 
-Padrão + critério de aceitação por classe. Os exemplos são ilustrativos e cross-stack; adapte a
-sintaxe à linguagem do projeto. O que **não** muda entre stacks é o princípio.
-
----
-
-## 1. SQL Injection → parametrização
-
-**Padrão:** o input do usuário nunca entra na string da query. Ele vai como **parâmetro ligado**;
-o driver mantém dado e código separados.
-
-Ilustrativo (o conceito, não o framework):
-```
-// ERRADO — concatenação
-query("SELECT * FROM user WHERE email = '" + email + "'")
-
-// CERTO — parâmetro ligado (a sintaxe do placeholder varia por driver)
-query("SELECT * FROM user WHERE email = ?", [email])            // ? posicional
-query("SELECT * FROM user WHERE email = :email", { email })     // nomeado
-```
-
-**Legado sem framework (ASP Classic / PHP antigo):** use os prepared statements do próprio driver
-(ADO `Command` com `Parameters.Append` no ASP; `mysqli`/PDO `prepare`+`bind` no PHP). Não existe
-"helper mágico" — existe o mecanismo cru do driver, e ele resolve.
-
-**Identificadores (tabela/coluna/ORDER BY)** não aceitam binding. Defesa: **allowlist**.
-```
-const colunasPermitidas = { nome: "nome", data: "created_at" };
-const coluna = colunasPermitidas[input] ?? "created_at";   // input só escolhe da lista
-```
-
-**Critério de aceitação:** 100% das queries com input usam binding; identificadores dinâmicos vêm
-de allowlist; nenhuma concatenação de input em SQL sobrou. Confirme com o teste de SQLi da
-auditoria (payload não altera o resultado).
+Padrões estruturais cross-stack + critérios + testes de regressão obrigatórios.
 
 ---
 
-## 2. XSS → escape por contexto de saída + CSP
+## 1. SQL e NoSQL Injection → parametrização + schema tipado + allowlist
 
-**Padrão:** todo dado de origem não-confiável é escapado **para o contexto exato** onde é
-renderizado. Escape de HTML ≠ atributo ≠ JS ≠ URL.
-
-- **Framework com auto-escape (React/Vue/Blade/Angular):** deixe auto-escapar. **Remova** os
-  bypasses onde há input não sanitizado: `dangerouslySetInnerHTML`, `v-html`, `innerHTML`,
-  `.html()`. Se HTML rico é mesmo necessário, sanitize com allowlist (tipo DOMPurify) antes.
-- **Template sem auto-escape (ASP Classic/PHP cru/EJS):** escape manual em todo output de input —
-  `Server.HTMLEncode` (ASP), `htmlspecialchars($x, ENT_QUOTES)` (PHP). Escape no contexto certo:
-  dentro de atributo, dentro de `<script>`, dentro de URL — cada um tem sua função.
-
-**CSP como segunda camada:**
+**SQL — Parâmetros ligados em 100% das consultas:**
+```js
+// Prisma seguro (tagged template, NUNCA $queryRawUnsafe com string concatenada)
+const linhas = await prisma.$queryRaw`SELECT id, nome FROM clientes WHERE email = ${email} AND tenant_id = ${tenantId}`;
 ```
-Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'
+Em legado (ASP Classic / PHP antigo): usar `ADODB.Command` com `CreateParameter` no ASP e
+`PDO::prepare` (`ATTR_EMULATE_PREPARES => false`) no PHP.
+
+**Identificadores dinâmicos (`ORDER BY`, colunas):** mapear por dicionário fechado no servidor:
+```js
+const ORDENACAO_PERMITIDA = { data: "created_at", valor: "total_centavos" };
+const coluna = ORDENACAO_PERMITIDA[inputOrdem] ?? "created_at";
+const direcao = inputDir === "asc" ? "ASC" : "DESC";
 ```
-Evite `'unsafe-inline'` em `script-src` (anula boa parte do valor). Nonce/hash para scripts
-inline necessários.
 
-**Reduzir impacto:** cookie de sessão `HttpOnly` — assim, mesmo um XSS não rouba o token de
-sessão via JS.
-
-**Critério:** nenhum output de input sem escape de contexto; bypasses de auto-escape só sobre
-conteúdo sanitizado; CSP restritiva ativa. Confirme com o payload marcador da auditoria (não
-executa).
+**NoSQL:** validar com schema que os filtros são tipos primitivos (`z.string()`, `z.number()`) antes
+de enviar ao driver, bloqueando objetos `{ "$ne": ... }`.
 
 ---
 
-## 3. Injeção de comando → evitar shell / args separados
+## 2. Comando OS e SSTI → zero shell, separador `--` e templates estáticos
 
-**Padrão:** não construa comando de shell com input. Se precisa chamar um programa externo, use a
-API que passa **argumentos como array**, sem shell interpretando a string.
+**Comando OS:** preferir biblioteca nativa em vez de binário externo. Se o binário for inevitável,
+usar `execFile`/`spawn` com `shell: false`, validar o input contra allowlist e usar `--` para
+impedir injeção de flags (`-o...`):
+```js
+import { execFile } from "node:child_process";
+if (!/^[a-zA-Z0-9._-]+$/.test(nomeTag)) throw new Error("Tag inválida");
+execFile("git", ["show", "--", nomeTag], { shell: false, timeout: 5000 }, callback);
 ```
-// ERRADO
-exec("convert " + arquivo + " saida.png")          // shell interpreta input
 
-// CERTO
-execFile("convert", [arquivo, "saida.png"])         // args separados, sem shell
-```
-Se shell for inevitável, allowlist rígida dos valores possíveis. `eval`/execução dinâmica de
-código com input: remover.
-
-**Critério:** nenhuma construção de comando concatena input; chamadas externas usam args
-separados; sem `eval` sobre input.
+**SSTI:** nunca compilar template a partir de string do usuário; passar os valores apenas no objeto
+de dados de um arquivo de template estático.
 
 ---
 
-## 4. SSRF → allowlist de egress
+## 3. Desserialização e XXE → formatos puros de dados e DTD desligado
 
-**Padrão:** requisição de saída cujo destino depende de input só alcança **destinos aprovados**.
-```
-const egressPermitido = new Set(["api.parceiro.com", "cdn.meudominio.com"]);
-const url = new URL(inputUsuario);
-if (!egressPermitido.has(url.hostname)) reject("destino não permitido");
-// bloquear também faixas internas: 127.0.0.0/8, 10/8, 172.16/12, 192.168/16, 169.254.169.254
-// e NÃO seguir redirect para fora da allowlist
-```
-Mesma lógica de egress de `references/ia-prompt-injection.md` (correção, item 4) — se o sistema tem IA e faz requisições,
-o egress vale para os dois.
-
-**Critério:** destino de saída restrito por allowlist; faixas internas/link-local bloqueadas;
-redirect não escapa da allowlist.
+- Substituir `unserialize` (PHP), `pickle` (Python) e `BinaryFormatter` (.NET) por **JSON assinado
+  (HMAC/JWS)** validado por schema. Se `unserialize` legado for inevitável em transição, passar
+  `['allowed_classes' => false]` e bloquear wrappers `phar://`.
+- Em Python YAML: usar exclusivamente `yaml.safe_load()`.
+- Em parsers XML (SOAP, SAML, NFe/NFSe, DOCX, SVG): desabilitar `DOCTYPE` e entidades externas
+  (`disallow-doctype-decl = true`, sem `LIBXML_NOENT`).
 
 ---
 
-## 5. Prototype pollution (Node/JS) → rejeitar chaves perigosas + schema
+## 4. XSS e Prototype Pollution → escape por contexto, URL segura e schema
 
-**Padrão:** valide o corpo contra um schema (só as chaves esperadas passam) e/ou rejeite
-`__proto__`/`constructor`/`prototype` antes de qualquer merge profundo.
-```
-if (["__proto__","constructor","prototype"].some(k => k in bodyRecebido)) reject();
-// melhor: validar contra schema com allowlist de campos, descartando o resto
-```
-
-**Critério:** merge/clone de objeto de input protegido; validação de schema com allowlist de
-campos; chaves perigosas rejeitadas.
+- Remover bypasses (`dangerouslySetInnerHTML`, `v-html`, `{!! !!}`) sobre texto de usuário. Quando
+  HTML formatado for requisito real, sanitizar com **DOMPurify** restringindo tags e atributos.
+- Em links dinâmicos (`href`/`src`), permitir apenas protocolos explícitos (`https:`, `http:`,
+  `mailto:`), bloqueando `javascript:`, `vbscript:` e `data:`.
+- Em templates clássicos (ASP Classic / PHP cru): aplicar `Server.HTMLEncode` /
+  `htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')` em toda saída, além de CSP sem
+  `'unsafe-inline'` em scripts (usar nonces).
+- Contra Prototype Pollution: validar payloads com schema (Zod/Valibot/Joi descartando chaves
+  desconhecidas), usar `Map` ou `Object.create(null)` para dicionários dinâmicos e bloquear
+  `__proto__`, `constructor` e `prototype`.
 
 ---
 
-## Nota transversal: validação de input
+## 5. SSRF (incluindo DNS Rebinding, IPv6 e Redirects) → validação no socket/lookup
 
-Validar/sanitizar input (tipo, formato, tamanho, allowlist de valores) é **defesa em
-profundidade** valiosa — reduz superfície e pega erro cedo. Mas nunca é a defesa **principal**
-contra injeção: a principal é separar dado de código (parametrizar, escapar por contexto, args
-separados). Entregue validação **junto** com a defesa estrutural, nunca **no lugar** dela.
+Se o destino é fixo entre parceiros conhecidos, use **allowlist exata de hostnames** + `redirect:
+"error"`. Se o produto precisa buscar URLs arbitrárias de clientes (webhooks customizados, link
+preview), valide o **IP resolvido no momento da conexão** (impedindo DNS rebinding) e revalide cada
+hop de redirect (ou bloqueie redirects):
+
+```js
+import dns from "node:dns/promises";
+import net from "node:net";
+
+function ipEhPrivadoOuReservado(ip) {
+  const v = ip.toLowerCase();
+  if (net.isIPv6(v)) {
+    return (
+      v === "::1" || v === "::" ||
+      v.startsWith("fc") || v.startsWith("fd") ||      // Unique Local (fc00::/7, inclui fd00:ec2::254)
+      v.startsWith("fe8") || v.startsWith("fe9") ||    // Link-local (fe80::/10)
+      v.startsWith("fea") || v.startsWith("feb") ||
+      v.startsWith("::ffff:") && ipEhPrivadoOuReservado(v.slice(7)) // IPv4-mapped IPv6
+    );
+  }
+  const p = v.split(".").map(Number);
+  if (p.length !== 4 || p.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  return (
+    p[0] === 0 || p[0] === 10 || p[0] === 127 ||
+    (p[0] === 100 && p[1] >= 64 && p[1] <= 127) ||     // CGNAT / metadata Alibaba
+    (p[0] === 169 && p[1] === 254) ||                  // Link-local / Cloud IMDS 169.254.169.254
+    (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
+    (p[0] === 192 && p[1] === 168) ||
+    p[0] >= 224                                        // Multicast / reservado
+  );
+}
+
+// Passe este lookup customizado ao http.Agent / https.Agent / undici Agent e use redirect: "error"
+async function lookupSeguro(hostname, options, callback) {
+  try {
+    const enderecos = await dns.lookup(hostname, { all: true });
+    for (const e of enderecos) {
+      if (ipEhPrivadoOuReservado(e.address)) {
+        return callback(new Error("Destino bloqueado (IP interno/reservado)"));
+      }
+    }
+    return callback(null, enderecos[0].address, enderecos[0].family);
+  } catch (err) {
+    return callback(err);
+  }
+}
+```
+Em nuvem AWS/GCP/Azure, combine com **IMDSv2 obrigatório (`HttpPutResponseHopLimit = 1`)** e
+isolamento de rede/proxy de egress dedicado. Em geradores de PDF (Puppeteer/wkhtmltopdf), bloqueie
+acesso a `file://` e passe todas as requisições de sub-recursos pelo mesmo filtro de egress.
+
+---
+
+## 6. Testes de regressão obrigatórios após correção desta classe
+
+| # | Cenário | Payload / Execução de teste | Esperado |
+|---|---|---|---|
+| 1 | SQLi / `ORDER BY` | Enviar `' OR '1'='1` em filtros e `id; DROP TABLE--` no parâmetro de ordenação | Literal tratado como texto / fallback para ordenação padrão; zero erro SQL |
+| 2 | NoSQLi | Enviar JSON `{"email": {"$ne": null}, "senha": {"$ne": null}}` | `400/422` no schema antes de tocar o banco |
+| 3 | XSS + `javascript:` | Salvar `<img src=x onerror=alert(1)>` e URL `javascript:alert(1)` e renderizar a tela | HTML escapado/sanitizado e link bloqueado |
+| 4 | Comando / Argument Injection | Enviar `; id` e `--help` / `-oProxyCommand=...` no campo usado pelo comando | Rejeitado pela allowlist ou tratado após `--` sem execução lateral |
+| 5 | SSRF (IPv4, IPv6 e Redirect) | Apontar URL para `http://169.254.169.254`, `http://[::ffff:127.0.0.1]` e para URL externa que responde `302` para `127.0.0.1` | Todos bloqueados antes de abrir conexão interna |
+| 6 | XXE / Desserialização | Enviar XML com `<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/hostname">]>` | Parser rejeita `DOCTYPE` sem ler arquivo local |

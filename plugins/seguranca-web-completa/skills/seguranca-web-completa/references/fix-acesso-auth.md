@@ -1,180 +1,128 @@
-# Correção — controle de acesso, autenticação e sessão
+# Correção — controle de acesso, multi-tenancy, OAuth e sessão
 
-Padrão + critério por classe. O princípio invariante: **o servidor decide e impõe toda
-autorização; o cliente só exibe.**
-
----
-
-## 1. Auth ausente → verificação no servidor em toda rota não-pública
-
-**Padrão:** middleware/filtro de autenticação aplicado por padrão, com as rotas públicas sendo a
-**exceção explícita** (allowlist de rotas públicas), não o contrário. Assim, esquecer de proteger
-uma rota falha para o lado seguro (fica protegida) em vez de aberta.
-```
-// aplicar auth globalmente; liberar só o que é público explicitamente
-app.usarAuth(exceto = ["/login", "/health", "/public/*"]);
-```
-Endpoints de debug/dev: remover de produção.
-
-**Critério:** toda rota que lê/muda dado sensível exige sessão/token válido, verificado no
-servidor.
+Padrões + critérios + bateria obrigatória de testes de regressão. Princípio invariante: **o servidor
+decide e impõe identidade, tenant e permissão; o cliente apenas exibe.**
 
 ---
 
-## 2. IDOR → verificação de posse/permissão no servidor
+## 1. Auth *default-deny* no servidor
 
-**Padrão:** toda busca/alteração por id inclui a condição de que o recurso pertence ao usuário
-autenticado (ou que ele tem permissão sobre ele). A verificação é no **servidor**, na query ou
-logo após.
+**Padrão:** registrar autenticação globalmente por padrão e declarar rotas públicas em uma allowlist
+explícita e auditável. Rota nova esquecida nasce fechada (*fail-safe*), nunca aberta.
+```js
+const ROTAS_PUBLICAS = new Set(["POST /auth/login", "GET /health"]);
+app.use((req, res, next) => {
+  if (ROTAS_PUBLICAS.has(`${req.method} ${req.path}`)) return next();
+  return exigirAutenticacao(req, res, next);
+});
 ```
-// ERRADO: confia no id sozinho
-SELECT * FROM pedido WHERE id = :id
 
-// CERTO: amarra ao usuário autenticado
-SELECT * FROM pedido WHERE id = :id AND user_id = :usuarioLogado
-// ou, se admin pode ver tudo: checar papel antes de liberar o bypass do filtro
-```
-Aplique a **todos os verbos** do recurso (GET, PUT, DELETE) — é comum proteger o GET e esquecer o
-DELETE.
-
-**UUID não é a defesa.** Ajuda contra enumeração, mas a defesa é a checagem de posse. Não
-substitua uma pela outra.
-
-**Critério:** trocar o id na requisição não dá acesso a recurso de outro usuário, em nenhum verbo.
+**Critério:** nenhuma rota não-pública responde sem sessão/token válido verificado no servidor.
 
 ---
 
-## 3. Escalação / RBAC → papel verificado no servidor + anti mass assignment
+## 2. Anti-BOLA/IDOR e Isolamento Multi-Tenant estrito
 
-**Padrão A — checagem de papel/permissão por ação, no servidor.**
-```
-// cada ação privilegiada verifica a permissão específica
-if (!usuario.pode("pedidos", "aprovar")) reject(403);
-```
-Granularidade por módulo/ação quando o negócio exige, não só "admin sim/não".
-
-**Padrão B — bloquear mass assignment.**
-Campos de privilégio (`role`, `is_admin`, `permissions`) **não** podem ser atribuídos por input.
-Use allowlist de campos no update; descarte o resto.
-```
-const camposPermitidos = ["nome", "email", "telefone"];   // role NÃO está aqui
-const dados = pick(bodyRecebido, camposPermitidos);
+**Padrão A — Derivar `userId` e `tenantId` exclusivamente da sessão autenticada:**
+Nunca ler `tenantId` de `req.body`/`req.query` sem validar vínculo ativo do usuário naquele tenant.
+Toda query de leitura, atualização, exclusão e checagem de FK carrega o escopo composto.
+```sql
+-- Toda busca/mutação amarra recurso + tenant (e dono, quando aplicável)
+SELECT id, total_centavos, status
+  FROM pedidos
+ WHERE id = :pedidoId
+   AND tenant_id = :sessaoTenantId;
 ```
 
-**Critério:** ação privilegiada exige papel verificado no servidor; usuário não consegue se
-promover via input.
+**Padrão B — Defesa em profundidade no banco (PostgreSQL RLS) e no ecossistema:**
+- Em PostgreSQL compartilhado, ativar `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY`
+  usando variável de transação (`SET LOCAL app.current_tenant_id = ...`).
+- Prefixar todas as chaves de cache, salas de WebSocket, jobs de fila e prefixos de storage S3 com
+  `tenant:${sessaoTenantId}:...`.
+- Validar também chaves estrangeiras recebidas no payload (ex.: confirmar que `categoriaId` pertence
+  ao mesmo `sessaoTenantId` antes de gravar).
+
+**Critério:** trocar `id` ou forjar `tenantId` em qualquer verbo (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`)
+retorna 403/404 sem vazar existência nem alterar registro de outro usuário/tenant.
 
 ---
 
-## 4. Trust no frontend → servidor impõe, frontend valida sessão
+## 3. RBAC / BFLA + Anti-BOPLA (entrada e saída explícitas)
 
 **Padrão:**
-- Autorização é **decidida e imposta no servidor**. O frontend esconder um botão é UX, não
-  segurança — o endpoint correspondente também verifica.
-- No carregamento, o frontend **valida a sessão contra o servidor** (ex.: `GET /me`) e usa os
-  dados do servidor para papel/permissões, **não** o `localStorage` (manipulável).
-- Se o servidor responde 401/conta desativada, logout automático.
+- Verificar permissão granular por módulo/ação no servidor (`exigirPermissao("financeiro", "aprovar")`).
+- **Entrada (anti-mass-assignment):** validar `body` com schema/allowlist explícita de campos;
+  jamais repassar `req.body` direto para `create`/`update`.
+- **Saída (anti-exposição excessiva):** usar `select` explícito ou DTO/serializer dedicado; nunca
+  retornar a entidade crua do banco com `password_hash`, `mfa_secret`, tokens ou metadados internos.
 
-**Critério:** manipular `localStorage` não concede acesso; todo endpoint privilegiado rejeita
-chamada sem o papel correto, independentemente do que o frontend mostra.
-
----
-
-## 5. Hashing de senha → bcrypt / scrypt / Argon2
-
-**Padrão:** algoritmo lento, específico para senha, com salt por senha (as libs cuidam do salt).
-```
-// bcrypt com custo adequado (≥ 10-12), ou Argon2id (recomendação atual mais forte)
-hash = bcrypt(senha, custo=12)
-confere = bcrypt.verificar(senhaInformada, hashArmazenado)
-```
-**Não** use MD5/SHA1/SHA-256 para senha — rápidos demais, feitos para dados, não para senha. Se o
-banco tem hashes fracos, migre no próximo login bem-sucedido (rehash) e force reset onde possível.
-
-**Critério:** senhas em bcrypt/scrypt/Argon2 com custo adequado; nenhum hash rápido nem plaintext.
+**Critério:** usuário comum recebe 403 em ação privilegiada; enviar `"role": "admin"` no body é
+ignorado/rejeitado; respostas da API contêm apenas campos públicos autorizados.
 
 ---
 
-## 6. Sessão e JWT seguros
-
-**a) Onde guardar (frontend):** sessão em cookie `HttpOnly` + `Secure` + `SameSite=Strict/Lax`.
-Isso tira o token do alcance de XSS. Evite `localStorage` para token de sessão.
-
-**b) Invalidação efetiva:**
-- Sessão server-side: logout apaga a sessão no servidor.
-- JWT stateless: para revogar antes da expiração, use **blacklist**, **versão de token** (campo
-  incrementável no usuário que invalida tokens antigos), ou **checagem de estado do usuário** a
-  cada requisição (com cache curto, ex.: 1-2 min) — assim usuário desativado perde acesso mesmo
-  com token ainda válido.
-```
-// no middleware de auth, além de validar a assinatura:
-const u = verificarUsuarioAtivo(userId);   // cache curto
-if (!u.existe || !u.ativo) reject(401);
-```
-
-**c) Config do JWT:**
-- Segredo forte via env, nunca hardcoded.
-- **Fixar o algoritmo** esperado na verificação (rejeitar `alg: none` e troca de algoritmo).
-- Expiração curta no access token; refresh com segredo/rotação separados.
-
-**d) Anti-fixation e CSRF:**
-- Regenerar id de sessão no login.
-- Ações que mudam estado via cookie precisam de token anti-CSRF ou `SameSite`. APIs com token em
-  header `Authorization` são naturalmente menos expostas a CSRF.
-
-**Critério:** logout/desativação invalidam acesso efetivamente; `alg` fixo; token de sessão fora
-do localStorage; ações sensíveis protegidas contra CSRF.
-
----
-
-## 7. Rate limit e brute force → limite no login + anomalia
+## 4. Senhas, login, MFA/OTP e reset seguro
 
 **Padrão:**
-- Login: limite por IP **e** por conta (padrão comum ~5/15min), com backoff crescente.
-- Reset de senha: limite por conta/IP.
-- API geral: cota por usuário/janela.
-- Resposta genérica no login ("credenciais inválidas") + timing constante para não permitir
-  enumeração de usuário.
-- MFA para contas sensíveis; considerar bloqueio temporário/desafio após N falhas.
+- **Hashing:** Argon2id (preferido) ou bcrypt com custo ≥ 12 (tratando o teto de 72 bytes do bcrypt).
+- **Anti-enumeração e brute force:** rate limit por IP **e** por conta em login, código 2FA/OTP e
+  reset; executar hash dummy quando usuário não existir para manter tempo de resposta constante.
+- **Reset de senha:** gerar token com CSPRNG (≥ 32 bytes), salvar apenas o **hash SHA-256 do token**
+  no banco com expiração curta (15–30 min) e uso único; montar URL de reset sempre com `APP_URL`
+  fixa de variável de ambiente (nunca com `req.headers.host`); invalidar todas as sessões/tokens
+  anteriores ao concluir a troca de senha.
 
-Rate limit sozinho não impede credential stuffing distribuído — combine com detecção de anomalia
-e, idealmente, MFA.
-
-**Sobre política de senha (atualizando prática antiga):** o consenso atual (NIST 800-63B) prioriza
-**comprimento mínimo** e checagem contra listas de senhas vazadas, e **não** recomenda mais regras
-de complexidade obrigatória nem troca periódica forçada. Não implemente "trocar a cada 90 dias" ou
-"exigir 1 símbolo + 1 maiúscula" achando que é best practice — a orientação mudou.
-
-**Critério:** login e reset com rate limit; sem enumeração de usuário; MFA disponível para
-sensível.
+**Critério:** senhas em Argon2id/bcrypt; login/OTP/reset protegidos contra força bruta e enumeração;
+troca de senha derruba sessões pré-existentes; link de reset imune a Host Header Injection.
 
 ---
 
-## 8. Teste de regressão obrigatório após qualquer correção desta classe
+## 5. OAuth2 / OIDC seguro e Anti-Open-Redirect
 
-Toda correção de 1-6 só conta como validada depois de reexecutar estes 4 cenários (gere um teste
-automatizado para cada, não só manual):
+**Padrão:**
+- Exigir `state` aleatório (CSPRNG) vinculado a cookie `HttpOnly` de curta duração + **PKCE (`S256`)**.
+- Validar `id_token` verificando assinatura contra JWKS oficial, `iss`, `aud` e `exp`.
+- Só vincular login social a conta existente por e-mail quando `email_verified === true` no provedor
+  **e** a conta local também tiver e-mail confirmado (caso contrário, exigir confirmação explícita).
+- Para redirecionamentos pós-login (`returnTo`), aceitar **somente** caminhos relativos seguros:
+```js
+function sanitizarRedirectInterno(destino) {
+  if (typeof destino !== "string") return "/dashboard";
+  // Deve começar com uma única '/' e não conter '//' nem '\'
+  if (!destino.startsWith("/") || destino.startsWith("//") || destino.includes("\\")) {
+    return "/dashboard";
+  }
+  return destino;
+}
+```
 
-| # | Cenário | Requisição | Esperado |
+**Critério:** callback sem `state` válido falha; `?returnTo=https://evil.com` ou `//evil.com` cai no
+fallback interno; login social sem `email_verified` não sequestra conta local.
+
+---
+
+## 6. Sessão, JWT e CSRF
+
+**Padrão:**
+- Guardar sessão em cookie `HttpOnly; Secure; SameSite=Lax` (ou `Strict`), regenerando o ID de sessão
+  no login.
+- Para JWT: segredo forte em env, `algorithms: ["HS256"]` (ou `["RS256"]`) fixo no `verify`, access
+  token curto (5–15 min), refresh token rotacionado com detecção de reuso, e checagem de `tokenVersion`
+  / usuário ativo para corte imediato em demissão/bloqueio.
+- Proteger mutações autenticadas por cookie com token anti-CSRF e/ou validação estrita do header
+  `Origin` contra a origem da aplicação.
+
+---
+
+## 7. Testes de regressão obrigatórios após qualquer correção desta classe
+
+Gere testes automatizados cobrindo todos os cenários aplicáveis (usando dados fictícios):
+
+| # | Cenário | Requisição de teste | Esperado |
 |---|---|---|---|
-| 1 | Sem login | Chama a rota protegida sem sessão/token | 401, nunca o dado |
-| 2 | Sessão/token expirado | Chama com sessão vencida ou token expirado | 401, nunca o dado |
-| 3 | Autenticado sem permissão | Usuário autenticado, sem o papel/permissão exigido, chama a ação | 403, ação não executa |
-| 4 | Cross-user (IDOR) | Usuário A autenticado chama a rota trocando o id pelo recurso do usuário B, em cada verbo (GET/PUT/DELETE) | 403/404, nunca o dado ou a alteração do B |
-
-Use dado fictício nesses testes, nunca produção. Se o cenário 4 falhar em qualquer verbo, a
-correção do item 2 está incompleta — é comum proteger o `GET` e esquecer o `DELETE`/`PUT`.
-
----
-
-## Resumo
-
-| Falha | Correção-raiz | Critério |
-|---|---|---|
-| Auth ausente | Auth global, público como exceção | Rota sensível exige token válido |
-| IDOR | Checar posse/permissão no servidor | Trocar id não vaza recurso alheio |
-| Escalação | Papel no servidor + allowlist de campos | Não se auto-promove; ação exige papel |
-| Trust frontend | Servidor impõe; frontend valida sessão | localStorage manipulado não dá acesso |
-| Senha | bcrypt/scrypt/Argon2 | Sem hash rápido/plaintext |
-| Sessão/JWT | HttpOnly; revogação; alg fixo | Logout/desativação cortam acesso |
-| Brute force | Rate limit login+reset; MFA | Sem brute force livre nem enumeração |
+| 1 | Sem autenticação | Chamar a rota/action sem cookie/token | `401`, sem executar nem retornar dado |
+| 2 | Token vencido / revogado / alg adulterado | Chamar com token expirado, `alg: none` ou de usuário inativo/após troca de senha | `401`, acesso negado |
+| 3 | Escalação vertical (BFLA + Mass Assignment) | Usuário comum chama rota admin OU envia `{"role":"admin"}` no update de perfil | `403` na rota; `role` inalterado no banco |
+| 4 | Cross-user (IDOR) em todos os verbos | Usuário A chama `GET`, `PUT`/`PATCH` e `DELETE` com `id` do recurso do Usuário B | `403` ou `404` em **todos** os verbos |
+| 5 | Cross-tenant (SaaS) | Usuário do Tenant A envia `id` do Tenant B (e `tenantId: B` no body/query/header) | `403` ou `404`; zero vazamento no JSON e no cache |
+| 6 | Open Redirect / OAuth `state` | Passar `?returnTo=//evil.com` no login; chamar callback OAuth sem `state` válido | Redirect para rota interna padrão; `400/401` no callback |

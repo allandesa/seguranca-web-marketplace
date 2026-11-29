@@ -1,114 +1,113 @@
-# Correção — upload seguro, path traversal e permissões de pasta
+# Correção — upload seguro, anti-Zip-Slip, path traversal e permissões
 
-As três falhas do sistema de arquivos, com o padrão de correção e o critério de aceitação.
-Ilustrativo e cross-stack.
-
----
-
-## 1. Upload seguro — os 6 controles (aplicar todos)
-
-Um único controle não basta; a segurança do upload é a soma. Ordem de importância:
-
-**1. Diretório de destino fora da webroot OU sem execução de script.**
-A defesa que mais importa: mesmo que passe um `.php`/`.asp`, ele não executa.
-- Guarde uploads fora do diretório servido; sirva por endpoint controlado.
-- Se tiver que ficar na webroot, **desative execução** na config do servidor (IIS: remover
-  Script/Execute do diretório; Apache: `php_admin_flag engine off` / remover handler; Nginx: não
-  passar o diretório ao interpretador).
-
-**2. Allowlist de tipo validada pelo CONTEÚDO real (magic bytes), não pela extensão/Content-Type.**
-```
-// pseudo: ler os primeiros bytes e conferir a assinatura real do arquivo
-const tipoReal = detectarPorMagicBytes(buffer);        // ex.: 'image/png'
-if (!tiposPermitidos.has(tipoReal)) reject();          // allowlist, nunca blocklist
-```
-Extensão e Content-Type vêm do cliente e são forjáveis. A verdade é o conteúdo.
-
-**3. Nome do arquivo gerado pelo servidor (UUID), extensão derivada do tipo validado.**
-Nunca use o nome fornecido pelo cliente no path — é o vetor de path traversal e de dupla extensão.
-
-**4. Limite de tamanho e cota por usuário/sessão.**
-Evita DoS de disco e denial-of-wallet em storage cobrado.
-
-**5. Servir sem adivinhar o tipo.**
-Ao entregar o arquivo, force `Content-Type` correto e, para conteúdo não-renderizável inline,
-`Content-Disposition: attachment`. Melhor ainda: sirva uploads de **domínio/subdomínio separado
-sem cookies de sessão** — assim um SVG malicioso não roda no contexto da aplicação.
-
-**6. Scan (quando compartilhado com terceiros).**
-Antivírus/scan de conteúdo para arquivos que outros usuários vão baixar.
-
-**Critério de aceitação:** upload de arquivo executável não executa; validação por conteúdo real;
-nome server-side; limite ativo; servido com tipo forçado. Confirme com o teste de upload da
-auditoria.
+Controles cumulativos + critérios + bateria obrigatória de testes de regressão.
 
 ---
 
-## 2. Path traversal → canonicalizar + confinar (ou allowlist de ids)
+## 1. Upload seguro — os 7 controles obrigatórios
 
-**Padrão A (preferido): o usuário nunca compõe o path.** Ele fornece um id/chave; o servidor
-resolve o caminho a partir de uma allowlist/registro interno.
-```
-const arquivos = { "manual": "/dados/docs/manual.pdf" };   // registro interno
-const caminho = arquivos[idRecebido];                       // input só seleciona
-if (!caminho) reject();
-```
-
-**Padrão B (quando o path precisa ser composto): canonicalizar e verificar confinamento.**
-Não confie em remover `../` (contornável por dupla codificação). Resolva o caminho absoluto e
-confirme que ele começa dentro do diretório base permitido.
-```
-const base = "/dados/uploads";
-const resolvido = pathResolveAbsoluto(base, inputUsuario);   // canonicaliza
-if (!resolvido.startsWith(base + separador)) reject();       // confina
-```
-
-**Include/require dinâmico (LFI):** elimine include de path controlado por input. Se precisa de
-"módulo dinâmico", use allowlist de módulos permitidos — nunca `include(input + ".php")`.
-
-**Critério:** input não escapa do diretório base (testado com `../` e variações codificadas); ou
-input só seleciona de allowlist. Sem include de path controlado por usuário.
+1. **Destino fora da webroot (ou bucket S3/GCS/R2 privado sem ACL pública).** Se o servidor local
+   precisar servir estáticos na webroot, desligue a execução de scripts no diretório de uploads (Nginx:
+   não passar `.php` ao FastCGI nesse `location`; Apache: `SetHandler none` + `Options -ExecCGI`;
+   IIS: *Execute Permissions = None / Read only*).
+2. **Allowlist validada pelos magic bytes reais do buffer** (ex.: `file-type` no Node, `finfo_buffer`
+   no PHP, `python-magic`), ignorando `Content-Type` e extensão enviados pelo cliente.
+3. **Nome gerado 100% no servidor (`UUID`)** + extensão fixa derivada do MIME real detectado.
+4. **Re-encodificação / limpeza de EXIF para imagens públicas** (ex.: passar por `sharp` / `libvips`
+   atualizado removendo metadados GPS/EXIF e destruindo payloads polyglot). Nunca servir `.svg` ou
+   `.html` de usuário inline no domínio da aplicação.
+5. **Limites rígidos de tamanho, contagem de arquivos e timeout de upload**; em Presigned URLs de
+   S3/GCS, assinar `Content-Length-Range`, `Content-Type` exato e chave gerada no backend
+   (`tenants/${tenantId}/uploads/${uuid}.pdf`).
+6. **Entrega segura:** servir a partir de domínio isolado *cookie-less* (`usercontent.exemplo.com`),
+   com `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` e
+   `Content-Disposition: attachment` para documentos.
+7. **Scan antimalware assíncrono** antes de liberar download para terceiros quando o negócio compartilha
+   arquivos entre usuários diferentes.
 
 ---
 
-## 3. Permissões de pasta e arquivo → privilégio mínimo
+## 2. Descompactação segura (Anti-Zip-Slip e Anti-Zip-Bomb)
 
-Correção de postura no SO/servidor, não no código. Aplique:
+Nunca chame `extractAll()` cego sobre arquivo enviado por usuário. Valide cada entrada antes de
+gravar em disco:
+```js
+import path from "node:path";
 
-**a) Sensíveis fora da webroot ou bloqueados.**
-`.env`, `.git/`, config com segredo, backups (`.bak/.sql/.zip`), logs — não podem ser baixáveis
-via HTTP.
-- Mova para fora da webroot, **ou** bloqueie por regra do servidor:
-  - IIS: `<requestFiltering>` negando as extensões/paths, ou colocar fora do site.
-  - Apache: `<FilesMatch>` / `Require all denied` para os padrões.
-  - Nginx: `location ~ /\.(env|git) { deny all; }`.
-- Desative **listagem de diretório**.
+const MAX_ARQUIVOS = 200;
+const MAX_BYTES_TOTAIS = 50 * 1024 * 1024; // 50 MB descomprimidos
 
-**b) Permissões de arquivo por privilégio mínimo.**
-- Código e config: legível só pelo dono/conta de serviço (`640`/`600` para segredo; nunca `777`).
-- Diretório de upload: **sem** permissão de execução.
-- Nada sensível legível pelo "mundo", especialmente em host compartilhado.
+async function extrairEntradaSegura(entradas, dirDestinoAbsoluto) {
+  const base = path.resolve(dirDestinoAbsoluto) + path.sep;
+  let totalBytes = 0;
 
-**c) Processo com conta de baixo privilégio.**
-Servidor web **não** roda como root/Administrator. Conta de serviço dedicada, só com o acesso
-necessário. No IIS, Application Pool Identity restrita.
+  if (entradas.length > MAX_ARQUIVOS) throw new Error("Excesso de arquivos no pacote");
 
-**d) Ownership coerente.**
-Arquivos da aplicação pertencem à conta de serviço; o processo não pode sobrescrever o próprio
-código (reduz impacto de webshell).
-
-**Critério:** nenhum arquivo sensível baixável via HTTP; listagem de diretório off; permissões no
-mínimo necessário; upload sem execução; processo sem privilégio administrativo. Confirme tentando
-baixar `/.env`, `/.git/config`, `/backup.sql` (devem falhar).
+  for (const entrada of entradas) {
+    if (entrada.isSymbolicLink) throw new Error("Symlinks não são permitidos no pacote");
+    const destinoFinal = path.resolve(dirDestinoAbsoluto, entrada.name);
+    if (!destinoFinal.startsWith(base)) {
+      throw new Error("Tentativa de Zip Slip bloqueada");
+    }
+    // Ler stream contando bytes reais (não confiar só no header uncompressedSize do ZIP!)
+    for await (const chunk of entrada.openReadStream()) {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BYTES_TOTAIS) throw new Error("Limite de descompressão excedido");
+      await gravarChunk(destinoFinal, chunk);
+    }
+  }
+}
+```
 
 ---
 
-## Resumo
+## 3. Path Traversal e Symlinks → ID opaco ou `realpath` confinado
 
-| Falha | Correção-raiz | Critério |
-|---|---|---|
-| Upload → RCE | Dir sem execução + allowlist por conteúdo + rename | Executável enviado não roda |
-| Upload → XSS/malware | Domínio isolado / forçar download / tipo correto | SVG/polyglot não executa no contexto |
-| Path traversal/LFI | Allowlist de ids, ou canonicalizar+confinar | `../` não escapa do base |
-| Sensível exposto | Fora da webroot ou bloqueio no servidor | `/.env` não baixa |
-| Permissão excessiva | Privilégio mínimo em processo e filesystem | Sem 777; upload sem exec; sem root |
+**Padrão A (preferido):** o cliente passa apenas o `id` do registro; o servidor valida posse/tenant
+no banco e lê a chave fixa salva por ele mesmo no upload. O usuário nunca fornece nome ou caminho.
+
+**Padrão B (quando precisa resolver caminho relativo existente):** resolver tanto a base quanto o
+alvo com `fs.realpath` (que expande `../` **e** links simbólicos) e exigir o separador de diretório:
+```js
+import fs from "node:fs/promises";
+import path from "node:path";
+
+async function resolverArquivoConfinado(diretorioBase, caminhoRelativoUsuario) {
+  if (caminhoRelativoUsuario.includes("\0")) throw new Error("Null byte inválido");
+  const baseReal = await fs.realpath(diretorioBase);
+  const candidato = path.resolve(baseReal, caminhoRelativoUsuario);
+  const alvoReal = await fs.realpath(candidato);
+
+  const prefixo = baseReal.endsWith(path.sep) ? baseReal : baseReal + path.sep;
+  const ok = process.platform === "win32"
+    ? alvoReal.toLowerCase().startsWith(prefixo.toLowerCase())
+    : alvoReal.startsWith(prefixo);
+
+  if (!ok) throw new Error("Acesso fora do diretório permitido");
+  return alvoReal;
+}
+```
+Para LFI (`include`/`require`), substituir qualquer concatenação por mapa estático fechado de chaves.
+
+---
+
+## 4. Permissões de arquivos e servidor → privilégio mínimo
+
+- Mover código-fonte, `.env` e `.git` para **fora** da pasta pública (`public/` é a única webroot)
+  **e** adicionar bloqueio explícito no Nginx/Apache/IIS para arquivos ocultos (`/\.(?!well-known)`)
+  e extensões de backup (`.sql`, `.bak`, `.env`, `.log`).
+- Desativar listagem de diretórios (`autoindex off` / `Options -Indexes`).
+- Rodar o processo da aplicação (e containers Docker) com usuário não-root dedicado, sem permissão de
+  escrita nos diretórios de código, e arquivos de segredo com `chmod 600`.
+
+---
+
+## 5. Testes de regressão obrigatórios após correção desta classe
+
+| # | Cenário | Execução de teste | Esperado |
+|---|---|---|---|
+| 1 | Webshell disfarçado | Enviar código PHP/ASP com extensão `.jpg` e `Content-Type: image/jpeg` (e vice-versa: PNG real com extensão `.php` ou `.jpg.php`) | Rejeitado pelos magic bytes ou salvo fora da webroot com extensão `.png` e UUID; nunca executa |
+| 2 | SVG com `<script>` | Enviar `.svg` contendo `<script>alert(1)</script>` | Bloqueado pela allowlist ou entregue como `attachment` em domínio isolado com `nosniff` |
+| 3 | Zip Slip e Zip Bomb | Subir `.zip` com entrada `../../teste.txt` e `.zip` que expande acima do teto configurado | Operação abortada antes de gravar fora da pasta ou estourar disco |
+| 4 | Path Traversal + Prefixo irmão | Pedir download com `..%2f..%2f.env` e com `../uploads_outro/arq.pdf` | `400/403/404`, confinamento `realpath` bloqueia ambos |
+| 5 | Exposição na webroot | Requisitar `GET /.env`, `GET /.git/HEAD` e `GET /web.config` | `403` ou `404`, nunca o conteúdo do arquivo |

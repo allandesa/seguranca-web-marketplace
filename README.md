@@ -8,9 +8,9 @@ Skills e plugins do Allan Carvalho.
 /plugin install revisao-banco@allan-skills
 ```
 
-| Plugin | Skills | Para quê |
+| Plugin | Skills / Agentes | Para quê |
 |---|---|---|
-| `seguranca-web-completa` | `seguranca-web-completa` | Auditoria de segurança web/API (OWASP, IDOR, injeção, upload, segredos, prompt injection, LGPD), read-only por padrão |
+| `seguranca-web-completa` (v2.0.0) | `seguranca-web-completa`, `revisao-seguranca-pr`, `seguranca-ia-agentes`, `seguranca-supply-chain-cicd` + agente `auditor-seguranca` | Auditoria completa e hardening web/API/SaaS (OWASP 2025, BOLA/multi-tenant, OAuth, TOCTOU, webhooks HMAC, GraphQL/WS/Server Actions, injeção/desserialização/SSRF, upload/Zip Slip/symlinks, nuvem/cache, LGPD), revisão cirúrgica de PR/diff, segurança de IA/agentes/MCP/RAG e supply chain/CI-CD/Docker. Read-only por padrão |
 | `revisao-banco` | `revisao-queries`, `plano-de-execucao` | Revisão de queries no código (leitura sem teto, combo de cadastro inteiro, subquery por linha, N+1, índice, escrita em massa, migration) e medição no banco (EXPLAIN, pg_stat_statements, slow log) |
 
-`revisao-queries` traz `checklist.md`, a versão curta para revisor automático de PR.
+Ambos os plugins trazem `checklist.md` (`seguranca-web-completa/checklist.md` e `revisao-queries/checklist.md`), a versão curta só com bloqueadores para revisor automático de PR e CI.

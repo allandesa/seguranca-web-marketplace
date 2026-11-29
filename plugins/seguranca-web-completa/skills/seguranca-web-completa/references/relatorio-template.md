@@ -1,86 +1,108 @@
 # Template do relatório de auditoria de segurança
 
-Use esta estrutura como entregável do Passo 3. Cada achado é rastreável (aponta onde está) e
-honesto (declara confiança e cobertura). Nada de "está seguro" — declare o risco residual.
+Use esta estrutura como entregável do **Passo 5**. Cada item precisa ser rastreável (`arquivo:linha`)
+e honesto quanto à cobertura e à confiança. Nunca escreva "o sistema está seguro" — declare o escopo
+verificado e o risco residual.
 
 ---
 
-## 1. Escopo e cobertura (declaração honesta — vem primeiro)
+## 1. Escopo e cobertura (vem sempre primeiro)
 
-- **Alvo:** [aplicação/API, ambiente]
-- **Stack identificada:** [backend, dados, auth, servidor]
-- **O que foi auditado:** [rotas/módulos/classes cobertas]
-- **O que NÃO foi coberto:** [partes não inspecionadas e por quê]
-- **Método:** [estático / ativo / ambos; com ou sem acesso ao código]
+- **Alvo:** [aplicação / serviço / módulo e ambiente]
+- **Stack identificada:** [linguagem/framework, banco/ORM, auth, multi-tenancy, servidor/cloud]
+- **Modo e rodada:** [rodada única | rodada X de Y — nome da classe]
+- **Dados sensíveis mapeados:** [PII, credenciais, financeiro, saúde, tokens — onde entram e repousam]
+- **Baseline pretendido na rodada:** ["O padrão esperado para esta classe é ..."]
+- **O que foi auditado:** [arquivos/módulos/rotas/classes efetivamente inspecionados]
+- **O que NÃO foi coberto:** [partes fora do escopo ou inacessíveis e o motivo]
+- **Método:** [estático READ-ONLY | estático + teste ativo autorizado]
 
-> Frase obrigatória no lugar de "sistema seguro": "Não foram encontradas falhas nas classes
-> [X, Y, Z] dentro do escopo auditado. As classes/módulos [W] não foram cobertos e permanecem sem
-> veredito."
+> **Declaração padrão (quando não houver achados numa classe):** *"Não foram encontradas falhas nas
+> classes [X, Y] dentro do escopo auditado. As classes/módulos [W] não foram cobertos ou dependem de
+> configuração externa e permanecem sem veredito."*
+
+---
+
+## 2. Inventário exaustivo (todos os pontos da classe, sem amostragem)
+
+Para rotas, Server Actions, webhooks, resolvers ou pontos de entrada da rodada:
+
+| Método / Tipo | Path / Operação | Arquivo:linha | Handler | Semáforo | Status |
+|---|---|---|---|---|---|
+| GET | `/api/pedidos/:id` | `src/routes/pedidos.ts:42` | `buscarPedido` | 🔴 | `FAIL` |
+| POST | `atualizarPerfil` (`'use server'`) | `app/perfil/actions.ts:18` | `atualizarPerfil` | 🟢 | `PASS` |
+| POST | `/webhooks/pagamento` | `src/webhooks/pag.ts:11` | `receberEvento` | 🟠 | `FAIL` |
+
+- **Superfície dinâmica sinalizada:** [listar rotas geradas por glob/spread, SQL dinâmico ou configs externas fora do repositório].
+- Para itens `🟢 PASS` em tabelas longas, agrupe o trecho de evidência comum do middleware/helper se
+  for idêntico e cite `arquivo:linha` onde cada rota o herda comprovadamente.
+
+---
+
+## 3. Tabela-resumo dos achados
+
+| # | Achado | Classe (OWASP 2025 / API / GenAI) | Semáforo | Status | Severidade | Confiança |
+|---|---|---|---|---|---|---|
+| 1 | BOLA cross-tenant em `/api/pedidos/:id` | A01 / API1 (BOLA) | 🔴 | `FAIL` | Crítica | `CONFIRMADO` |
+| 2 | Webhook aceita evento sem checar replay/timestamp | A06 / A08 | 🟠 | `FAIL` | Alta | `CONFIRMADO` |
+| 3 | Rate limit ausente no código (possível regra no proxy) | A07 | 🟡 | `WARN` | Média | `SUSPEITO` |
+
+**Contagem do inventário:** 🔴 `X` | 🟠 `X` | 🟡 `X` | 🟢 `X` | ⚪ `X` (`N-V`).
+
+---
+
+## 4. Achados detalhados (ordenados por raio de dano, crítico primeiro)
+
+Para cada `FAIL` e `WARN`:
+
+### [#] Título objetivo do achado — [Severidade] — [Confiança: CONFIRMADO | SUSPEITO]
+- **Onde:** `arquivo:linha` + rota/função/configuração exata.
+- **Evidência:** trecho real do código (para segredo exposto: citar **apenas** `arquivo:linha` e o tipo da credencial, **nunca** o valor).
+- **O que está errado:** explicação técnica direta da falha em relação ao baseline.
+- **Cenário de exploração e impacto:** quem consegue alcançar (público / usuário comum / outro tenant / admin), passo a passo do ataque e o dano concreto no negócio/dados.
+- **Direção da correção:** o padrão arquitetural que resolve em uma frase + ponteiro para a referência e seção exata (`references/fix-acesso-auth.md`, `references/fix-logica-api-webhooks.md`, `references/fix-injecao.md`, `references/fix-upload-arquivos.md`, `references/fix-cripto-config.md`, `references/ia-prompt-injection.md` ou config de infra). **Não escreva o patch no relatório.**
+
+---
+
+## 5. Score da rodada / auditoria
+
+- **Itens avaliados:** `X`
+- **`PASS` (🟢):** `X` | **`FAIL` (🔴/🟠):** `X` | **`WARN` (🟠/🟡):** `X` | **`N-V` (⚪):** `X` | **`N/A`:** `X`
+- **Cobertura real:** `X%` das classes/módulos aplicáveis ao alvo.
+
+---
+
+## 6. Ordem priorizada de correção
+
+Lista numerada por **alcance do atacante × impacto × facilidade de exploração** (primeiro falhas
+públicas e quebras cross-tenant, depois área autenticada comum, depois endurecimento de postura):
+
+1. `[Crítica — Público]` ... → ver `references/fix-...`
+2. `[Crítica — Cross-tenant]` ... → ver `references/fix-...`
+3. `[Alta — Autenticado]` ... → ver `references/fix-...`
+
+---
+
+## 7. Risco residual
+
+Declaração transparente do que continuará exposto mesmo após corrigir o código (ex.: runtime/legado
+em EOL compensado por WAF, limites inerentes de LLMs mesmo fora da trifecta, controles de borda fora
+do repositório) e quais controles compensatórios contêm o raio de explosão.
+
+---
+
+## 8. Conformidade e impacto regulatório (LGPD / SaaS)
+
+Quando o alvo trata dados pessoais ou atende clientes corporativos:
+- **LGPD:** amarrar achados de acesso indevido, vazamento cross-tenant, falta de criptografia/log ou
+  retenção indevida ao risco de incidente comunicável à ANPD e aos titulares.
+- **SOC 2 / ISO 27001 (se aplicável):** apontar impactos em controle de acesso, rastreabilidade de
+  auditoria, gestão de mudanças/segredos e segregação de ambientes.
+
+---
 
 ## Parada obrigatória
 
-Ao fim da rodada, **pare e aguarde revisão**. Não escreva correções no relatório de diagnóstico —
-a correção é uma fase separada, iniciada só quando o usuário pedir explicitamente.
-
-## 2. Inventário exaustivo (todos os itens da classe, sem amostragem)
-
-Antes dos achados, a lista completa. Para rotas:
-
-| Método | Path | Arquivo:linha | Handler | Classificação |
-|---|---|---|---|---|
-| GET | /api/candidatos/:id | rotas.js:42 | listarCandidato | 🟡 SUSPEITO |
-
-Sinalize itens montados dinamicamente (não inventariáveis estaticamente) — são risco por si só.
-
-## 3. Tabela-resumo
-
-| # | Achado | Classe OWASP | Semáforo | Severidade | Confiança |
-|---|---|---|---|---|---|
-| 1 | ex.: SQLi em /busca | A03 Injeção | 🔴 | Crítica | CONFIRMADO |
-| 2 | ex.: upload sem verificação de conteúdo | A04/A05 | 🟠 | Alta | SUSPEITO |
-
-**Semáforo:** 🔴 sem proteção / 🟠 parcial / 🟡 suspeito / 🟢 protegida (com evidência) / ⚪ não
-verificado. **Confiança:** CONFIRMADO / SUSPEITO.
-
-Contagem por categoria: 🔴 X | 🟠 X | 🟡 X | 🟢 X | ⚪ X.
-
-## 3. Achados detalhados (por severidade, crítico primeiro)
-
-Para cada FAIL e WARN:
-
-### [#] Título do achado — [Severidade] — [Confiança]
-- **Onde:** arquivo/rota/config exata (a evidência). Se não localizado, o motivo do WARN.
-- **O que está errado:** a falha em uma frase técnica.
-- **Cenário de ataque:** como um atacante explora, e o que ganha (o impacto concreto).
-- **Alcance:** público / autenticado / requer privilégio — o que contextualiza a severidade.
-- **Correção:** o padrão que resolve + **ponteiro para a skill/seção** que implementa
-  (`references/fix-injecao.md` / `references/fix-upload-arquivos.md` / `references/fix-acesso-auth.md` /
-  `references/fix-cripto-config.md` / `references/ia-prompt-injection.md` / config de servidor).
-
-## 4. Score
-
-- Total de checks: X
-- PASS: X | FAIL: X | WARN: X | N/A: X
-- Cobertura: X% (das classes aplicáveis ao alvo)
-
-## 5. Ordem de correção priorizada
-
-Lista numerada por severidade e facilidade de exploração. Racional: corrige-se primeiro o que é
-**crítico E alcançável por atacante não autenticado**, depois o resto. Cada item aponta a skill/
-seção de correção.
-
-1. [Crítico, público] ...
-2. [Crítico, autenticado] ...
-3. [Alto] ...
-
-## 6. Risco residual (o que sobra após as correções propostas)
-
-Declaração honesta: o que *não* dá para eliminar no escopo/prazo (ex.: legado em EOL sem patch),
-e qual controle compensatório contém o raio de explosão. Isto substitui qualquer promessa de
-"100% seguro".
-
-## 7. Conformidade (quando aplicável — contexto BR/SaaS)
-
-Se processa dado pessoal: amarrar achados de exposição/vazamento à **LGPD** (exposição de PII por
-falha de segurança é incidente reportável). Para SaaS/auditoria externa, mapear para SOC 2 / ISO
-27001 conforme o requisito do cliente.
+Encerre o relatório perguntando se o usuário deseja revisar os achados, avançar para a próxima
+rodada ou autorizar o **Modo Correção** para itens específicos. Não aplique alterações por conta
+própria.
