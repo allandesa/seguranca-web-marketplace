@@ -71,3 +71,13 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:6d8e077b-7f96-4abc-9bb4-50cc7ae26531 -->
+### 🛡️ Radar Sentinela (cisa_kev) — Incorporar verificação: OSGeo GeoServer XML Injection Vulnerability
+
+- **Referência:** `CVE-2026-120705` (https://nvd.nist.gov/vuln/detail/CVE-2026-120705)
+- **Resumo:** OsGeo GeoServer contains an XML injection vulnerability that allows an unauthenticated remote attacker to cause the server to read local text files accessible to the GeoServer process or fetch attacker-specified HTTP or HTTPS URLs via a crafted ID parameter in (Fonte: cisa_kev)
+- **Diretriz / Check adicionado:**
+- **Vetor / Referência (CVE-2026-120705):** OsGeo GeoServer contains an XML injection vulnerability that allows an unauthenticated remote attacker to cause the server to read local text files accessible to the GeoServer process or fetch attacker-specified HTTP or HTTPS URLs via a crafted ID parameter in
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra o padrão reportado em cisa_kev.
+- **Auditoria:** `planHash=4e9ffafb2d992d95` (aprovado pelo operador; nunca mergeado automaticamente)
