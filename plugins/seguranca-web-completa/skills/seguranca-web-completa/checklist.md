@@ -71,3 +71,13 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:cbe552a9-79a0-489f-b55a-44e1eb0e2ce2 -->
+### 🛡️ Radar Sentinela (ghsa) — Incorporar verificação: Tinyauth: Nginx authentication bypass via spoofed X-Original-URL header
+
+- **Referência:** `CVE-2026-137182` (https://github.com/advisories/GHSA-vx8c-f5hh-c8pf)
+- **Resumo:** **Summary** Tinyauth's Nginx forward-auth endpoint trusts the client-supplied `X-Original-URL` header when determining which application's access controls to enforce. This allows an attacker to bypass authentication by referencing another application's public  (Fonte: ghsa)
+- **Diretriz / Check adicionado:**
+- **Vetor / Referência (CVE-2026-137182):** **Summary** Tinyauth's Nginx forward-auth endpoint trusts the client-supplied `X-Original-URL` header when determining which application's access controls to enforce. This allows an attacker to bypass authentication by referencing another application's public 
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra o padrão reportado em ghsa.
+- **Auditoria:** `planHash=b8032bd0714e5dd9` (aprovado pelo operador; nunca mergeado automaticamente)
