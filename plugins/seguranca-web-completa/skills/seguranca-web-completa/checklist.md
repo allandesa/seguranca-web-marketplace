@@ -71,3 +71,13 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:bb67cb18-6929-44e3-a8e9-70b5e4accfeb -->
+### 🛡️ Radar Sentinela (ghsa) — Incorporar verificação: NukeViet CMS: Unauthenticated Stored XSS in the Contact Module
+
+- **Referência:** `CVE-2026-94565` (https://github.com/advisories/GHSA-662q-v5rm-78gm)
+- **Resumo:** ### Summary A stored-XSS vulnerability in the Contact module allows any unauthenticated user to inject malicious Javascript. ### Details NukeViet's central input filter (`NukeViet\Core\Request::filterTags`), applied to virtually all `POST` data, is a denylist  (Fonte: ghsa)
+- **Diretriz / Check adicionado:**
+- **Vetor / Referência (CVE-2026-94565):** ### Summary A stored-XSS vulnerability in the Contact module allows any unauthenticated user to inject malicious Javascript. ### Details NukeViet's central input filter (`NukeViet\Core\Request::filterTags`), applied to virtually all `POST` data, is a denylist 
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra o padrão reportado em ghsa.
+- **Auditoria:** `planHash=38be243097f89d5b` (aprovado pelo operador; nunca mergeado automaticamente)
