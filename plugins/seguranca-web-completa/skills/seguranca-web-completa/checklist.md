@@ -71,3 +71,13 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:19b7ce40-814b-4c6b-b238-4a0f34dcdc4c -->
+### 🛡️ Radar Sentinela (ghsa) — Incorporar verificação: PyTables: Remote code execution via auto-unpickled HDF5 attributes
+
+- **Referência:** `CVE-2026-134019` (https://github.com/advisories/GHSA-3r7g-mq96-7hhc)
+- **Resumo:** ### Summary PyTables stores non-primitive Python objects as pickled HDF5 attributes and, on read, auto-unpickles them using a heuristic (a `numpy.bytes_` scalar whose value ends in `b'.'` is treated as a pickle) with no allowlist and no safe unpickler. As a re (Fonte: ghsa)
+- **Diretriz / Check adicionado:**
+- **Vetor / Referência (CVE-2026-134019):** ### Summary PyTables stores non-primitive Python objects as pickled HDF5 attributes and, on read, auto-unpickles them using a heuristic (a `numpy.bytes_` scalar whose value ends in `b'.'` is treated as a pickle) with no allowlist and no safe unpickler. As a re
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra o padrão reportado em ghsa.
+- **Auditoria:** `planHash=f9596081fae5ca0c` (aprovado pelo operador; nunca mergeado automaticamente)
