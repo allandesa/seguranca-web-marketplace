@@ -71,3 +71,13 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:11229a80-5509-429a-a204-4115d0f7ee95 -->
+### 🛡️ Radar Sentinela (cisa_kev) — Incorporar verificação: OSGeo GeoServer Incorrect Authorization Vulnerability
+
+- **Referência:** `CVE-2026-129243` (https://nvd.nist.gov/vuln/detail/CVE-2026-129243)
+- **Resumo:** GeoServer contains an incorrect authorization vulnerability that allows an unauthenticated remote attacker to bypass service-level role checks and invoke operations protected solely by those checks via a request with a prefixed service parameter. This vulnerab (Fonte: cisa_kev)
+- **Diretriz / Check adicionado:**
+- **Vetor / Referência (CVE-2026-129243):** GeoServer contains an incorrect authorization vulnerability that allows an unauthenticated remote attacker to bypass service-level role checks and invoke operations protected solely by those checks via a request with a prefixed service parameter. This vulnerab
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra o padrão reportado em cisa_kev.
+- **Auditoria:** `planHash=eabbe664af4dc933` (aprovado pelo operador; nunca mergeado automaticamente)
