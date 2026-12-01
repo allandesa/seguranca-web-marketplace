@@ -71,3 +71,13 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:25be7c9b-298a-42b7-af0c-e0a0688252b7 -->
+### 🛡️ Radar Sentinela (cisa_kev) — Incorporar verificação: ARMORY CASTLE Exploits vSphere
+
+- **Referência:** `CVE-2026-102764` (https://nvd.nist.gov/vuln/detail/CVE-2026-102764)
+- **Resumo:** <div class="block-paragraph_advanced"><p><span style="vertical-align: baseline;">Written by: Jayson Frost, Bryce Greathouse, Dhanesh Kizhakkinan, John Palmisano, Steve Rasch, Daniel Sislo, John Wolfram</span></p> <hr/> <h3><span style="vertical-align: baseline (Fonte: google_security)
+- **Diretriz / Check adicionado:**
+- **Vetor / Referência (CVE-2026-102764):** <div class="block-paragraph_advanced"><p><span style="vertical-align: baseline;">Written by: Jayson Frost, Bryce Greathouse, Dhanesh Kizhakkinan, John Palmisano, Steve Rasch, Daniel Sislo, John Wolfram</span></p> <hr/> <h3><span style="vertical-align: baseline
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra o padrão reportado em google_security.
+- **Auditoria:** `planHash=46367f8a86c7687b` (aprovado pelo operador; nunca mergeado automaticamente)
