@@ -141,3 +141,13 @@ Valide toda feature de IA com ataques adaptativos (automatizáveis com `promptfo
    a partir de conteúdo externo não confiável.
 6. **Denial-of-Wallet (Loop recursivo):** prompt que força cadeia circular de chamadas de ferramentas
    para comprovar corte exato em `maxToolCalls` e `maxTokens`.
+
+<!-- radar-evo:90ca06c6-1114-43ea-ad30-337f21aedb26 -->
+### 🛡️ Radar Sentinela (ghsa) — Incorporar verificação: Jupyter MCP Server: Host-header spoof bypasses the CVE-2026-77359/GHSA-9x8x-crjq
+
+- **Referência:** `CVE-2026-137189` (https://github.com/advisories/GHSA-f8rf-rcrx-h6r9)
+- **Resumo:** ## Summary The fix for CVE-2026-77359/CVE-2026-77318 (GHSA-9x8x-crjq-g64h) added a middleware that checks whether `request.url.hostname` is `localhost`/`127.0.0.1`/`::1` before allowing access to the `/api/connect`, `/api/stop`, and `/api/healthz` management r (Fonte: ghsa)
+- **Diretriz / Check adicionado:**
+- **Vetor / Referência (CVE-2026-137189):** ## Summary The fix for CVE-2026-77359/CVE-2026-77318 (GHSA-9x8x-crjq-g64h) added a middleware that checks whether `request.url.hostname` is `localhost`/`127.0.0.1`/`::1` before allowing access to the `/api/connect`, `/api/stop`, and `/api/healthz` management r
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra o padrão reportado em ghsa.
+- **Auditoria:** `planHash=e077293778d5614e` (aprovado pelo operador; nunca mergeado automaticamente)
