@@ -91,3 +91,31 @@ triagem de issues) dentro do GitHub Actions criam uma **Trifecta Letal em CI**:
   texto).
 - Restringir `permissions:` ao mínimo (`pull-requests: write`, `contents: read`), isolar segredos de
   deploy em jobs separados sem IA e limitar explicitamente as ferramentas permitidas ao agente no CI.
+
+<!-- radar-evo:34286154-8ae3-4fb3-8516-810c76ef2743 -->
+### 🛡️ Radar Sentinela (ghsa) — Evoluir seguranca-supply-chain-cicd: n8n has Potential Remote Code Execution via Merge Node
+
+- **Referência:** `CVE-2026-27497` (https://github.com/advisories/GHSA-wxx7-mcgf-j869)
+- **Resumo:** O que é: An authenticated user with permission to create or modify workflows could leverage the Merge node's SQL query mode to execute arbitrary code and write arbitrary files on the n8n server.
+
+## Patches
+The issues have been fixed in n8n versions 2.10.1, 2.9.3, and 1.123.22. Users should upgrade to one of these versions or later to remediate all known vulnerabilities.
+
+## Workarounds
+If upgrading is not immediately possible, administrators should consider the following temporary mitigations:
+- Limit workflow creation and editing permissions to fully trusted users only.
+- Disable the Merge n
+- **Diretriz / Check adicionado:**
+- **Padrão de risco (CVE-2026-27497):** An authenticated user with permission to create or modify workflows could leverage the Merge node's SQL query mode to execute arbitrary code and write arbitrary files on the n8n server.
+
+## Patches
+The issues have been fixed in n8n versions 2.10.1, 2.9.3, and 1.123.22. Users should upgrade to one of these versions or later to remediate all known vulnerabilities.
+
+## Workarounds
+If upgrading is not immediately possible, administrators should consider the following temporary mitigations:
+- Limit workflow creation and editing permissions to fully trusted users only.
+- Disable the Merge node by adding `n8n-nodes-base.merge` to the `NODES_EXCLUDE` environment variable.
+
+These workarounds do not fully remediate the risk and should only be used as short-term mitigation measures.
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=36fa7d357dbe4730` (aprovado pelo operador; nunca mergeado automaticamente)
