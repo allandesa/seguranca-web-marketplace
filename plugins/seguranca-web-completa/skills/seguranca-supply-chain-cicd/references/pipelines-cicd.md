@@ -91,3 +91,35 @@ triagem de issues) dentro do GitHub Actions criam uma **Trifecta Letal em CI**:
   texto).
 - Restringir `permissions:` ao mínimo (`pull-requests: write`, `contents: read`), isolar segredos de
   deploy em jobs separados sem IA e limitar explicitamente as ferramentas permitidas ao agente no CI.
+
+<!-- radar-evo:5d1dc955-7a33-44ff-844b-c84f8a0dac1c -->
+### 🛡️ Radar Sentinela (ghsa) — Evoluir seguranca-supply-chain-cicd: n8n has a Sandbox Escape in its JavaScript Task Runner
+
+- **Referência:** `CVE-2026-27495` (https://github.com/advisories/GHSA-jjpj-p2wh-qf23)
+- **Resumo:** O que é: An authenticated user with permission to create or modify workflows could exploit a vulnerability in the JavaScript Task Runner sandbox to execute arbitrary code outside the sandbox boundary.
+
+On instances using internal Task Runners (default runner mode), this could result in full compromise of the n8n host. On instances using external Task Runners, the attacker might gain access to or impact other task executed on the Task Runner.
+- Task Runners must be enabled using `N8N_RUNNERS_ENABLED=true`.
+
+## Patches
+The issue has been fixed in n8n versions 2.10.1, 2.9.3, and 1.123.22. Users s
+- **Diretriz / Check adicionado:**
+- **Padrão de risco (CVE-2026-27495):** An authenticated user with permission to create or modify workflows could exploit a vulnerability in the JavaScript Task Runner sandbox to execute arbitrary code outside the sandbox boundary.
+
+On instances using internal Task Runners (default runner mode), this could result in full compromise of the n8n host. On instances using external Task Runners, the attacker might gain access to or impact other task executed on the Task Runner.
+- Task Runners must be enabled using `N8N_RUNNERS_ENABLED=true`.
+
+## Patches
+The issue has been fixed in n8n versions 2.10.1, 2.9.3, and 1.123.22. Users should upgrade to one of these versions or later to remediate the vulnerability.
+
+## Workarounds
+If upgrading is not immediately possible, administrators should consider the following temporary mitigations:
+- Limit workflow creation and editing permissions to fully trusted users only.
+- Use external runner mode (`N8N_RUNNERS_MODE=external`) to limit the blast radius.
+
+These workarounds do not fully remediate the risk and should only be used as short-term mitigation measures.
+
+## Resources
+- [n8n Documentation — Task Runners](https://docs.n8n.io/hosting/configuration/task-runners/)
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=3e17e79a93914f15` (aprovado pelo operador; nunca mergeado automaticamente)
