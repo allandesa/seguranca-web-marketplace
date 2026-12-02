@@ -91,3 +91,35 @@ triagem de issues) dentro do GitHub Actions criam uma **Trifecta Letal em CI**:
   texto).
 - Restringir `permissions:` ao mínimo (`pull-requests: write`, `contents: read`), isolar segredos de
   deploy em jobs separados sem IA e limitar explicitamente as ferramentas permitidas ao agente no CI.
+
+<!-- radar-evo:7a101c23-bb02-4271-8402-2b9413e9530d -->
+### 🛡️ Radar Sentinela (ghsa) — Evoluir seguranca-supply-chain-cicd: n8n: Expression Sandbox Escape Leads to RCE
+
+- **Referência:** `CVE-2026-27577` (https://github.com/advisories/GHSA-vpcf-gvg4-6qwr)
+- **Resumo:** O que é: Additional exploits in the expression evaluation of n8n have been identified and patched following [CVE-2025-68613](https://github.com/n8n-io/n8n/security/advisories/GHSA-v98v-ff95-f3cp). 
+An authenticated user with permission to create or modify workflows could abuse crafted expressions in workflow parameters to trigger unintended system command execution on the host running n8n.
+
+## Patches
+The issues have been fixed in n8n versions 2.10.1, 2.9.3, and 1.123.22. Users should upgrade to one of these versions or later to remediate all known vulnerabilities.
+
+## Workarounds
+If upgrading
+- **Diretriz / Check adicionado:**
+- **Padrão de risco (CVE-2026-27577):** Additional exploits in the expression evaluation of n8n have been identified and patched following [CVE-2025-68613](https://github.com/n8n-io/n8n/security/advisories/GHSA-v98v-ff95-f3cp). 
+An authenticated user with permission to create or modify workflows could abuse crafted expressions in workflow parameters to trigger unintended system command execution on the host running n8n.
+
+## Patches
+The issues have been fixed in n8n versions 2.10.1, 2.9.3, and 1.123.22. Users should upgrade to one of these versions or later to remediate all known vulnerabilities.
+
+## Workarounds
+If upgrading is not immediately possible, administrators should consider the following temporary mitigations:
+- Limit workflow creation and editing permissions to fully trusted users only.
+- Deploy n8n in a hardened environment with restricted operating system privileges and network access to reduce the impact of potential exploitation.
+
+These workarounds do not fully remediate the risk and should only be used as short-term mitigation measures.
+
+### Resources
+- Best practices for [securing n8n](https://docs.n8n.io/hosting/securing/overview/)
+- Initial vulnerability advisory: [CVE-2025-68613](https://github.com/n8n-io/n8n/security/advisories/GHSA-v98v-ff95-f3cp)
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=6b1813130dca7eaf` (aprovado pelo operador; nunca mergeado automaticamente)
