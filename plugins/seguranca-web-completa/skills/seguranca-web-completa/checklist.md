@@ -71,3 +71,17 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:c24ae82b-75e4-4f81-82c0-96b004d81437 -->
+### 🛡️ Radar Sentinela (cisa_kev) — Evoluir seguranca-web-completa: N-able MailAssure (SpamExperts) Server-Side Request Forgery (SSRF) Vulnerability
+
+- **Referência:** `CVE-2026-134624` (https://nvd.nist.gov/vuln/detail/CVE-2026-134624)
+- **Resumo:** O que é: N-able MailAssure (SpamExperts) contains a server-side request forgery vulnerability in the LDAP synchronization connection check that allows an authenticated API user to connect to arbitrary internal hosts and ports, determine which are reachable, and send crafted data to internal services.
+
+Pacote afetado: mailassure.
+
+O que faremos na Skill (seguranca-web-completa): adicionar regra de verificação preventiva contra este padrão durante revisões de PR e auditorias do Aegis.
+- **Diretriz / Check adicionado:**
+- **Padrão de risco (CVE-2026-134624):** N-able MailAssure (SpamExperts) contains a server-side request forgery vulnerability in the LDAP synchronization connection check that allows an authenticated API user to connect to arbitrary internal hosts and ports, determine which are reachable, and send crafted data to internal services.
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=c16f308b063ff1b5` (aprovado pelo operador; nunca mergeado automaticamente)
