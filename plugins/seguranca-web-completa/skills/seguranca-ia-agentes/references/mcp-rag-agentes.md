@@ -141,3 +141,29 @@ Valide toda feature de IA com ataques adaptativos (automatizáveis com `promptfo
    a partir de conteúdo externo não confiável.
 6. **Denial-of-Wallet (Loop recursivo):** prompt que força cadeia circular de chamadas de ferramentas
    para comprovar corte exato em `maxToolCalls` e `maxTokens`.
+
+<!-- radar-evo:e60ad5b8-82de-4af5-9a7e-8ce39238c685 -->
+### 🛡️ Radar Sentinela (ghsa) — Evoluir seguranca-ia-agentes: Pion DTLS: Client authentication bypass through premature DTLS 1.2 session caching
+
+- **Referência:** `CVE-2026-135389` (https://github.com/advisories/GHSA-hhpj-h56m-9f2p)
+- **Resumo:** O que é: Pion DTLS saves resumable sessions before the original handshake has completed client authentication. An unauthenticated attacker can create an unfinished session and then resume it to bypass required client-certificate authentication. This doesn't affect webrtc users.
+
+Discovered by Anthropic's OSS Scanner `ANT-2026-8ECSI13S`
+
+Affected servers must enable a SessionStore, negotiate a certificate-based cipher suite, and require client certificates through RequireAnyClientCert or RequireAndVerifyClientCert. The same mechanism can bypass a rejecting VerifyConnection callback.
+
+The server
+- **Diretriz / Check adicionado:**
+- **Padrão de risco (CVE-2026-135389):** Pion DTLS saves resumable sessions before the original handshake has completed client authentication. An unauthenticated attacker can create an unfinished session and then resume it to bypass required client-certificate authentication. This doesn't affect webrtc users.
+
+Discovered by Anthropic's OSS Scanner `ANT-2026-8ECSI13S`
+
+Affected servers must enable a SessionStore, negotiate a certificate-based cipher suite, and require client certificates through RequireAnyClientCert or RequireAndVerifyClientCert. The same mechanism can bypass a rejecting VerifyConnection callback.
+
+The server stores the session ID and master secret after processing ClientKeyExchange, before receiving and validating the client's Finished message and enforcing the final authentication checks.
+
+An attacker can omit the client Certificate message, send ClientKeyExchange, and leave the handshake unfinished. Because the attacker participated in the key exchange, it knows the resulting master secret. It can then open another connection and resume the cached session. The abbreviated handshake validates possession of that secret without enforcing the original client-authentication requirements.
+
+fixed by https://github.com/pion/dtls/commit/ce84b979bcb5449727b3ea5c57add4e1edb33284
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=cb23f19653df9123` (aprovado pelo operador; nunca mergeado automaticamente)
