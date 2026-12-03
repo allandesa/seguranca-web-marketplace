@@ -71,3 +71,17 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:d4c24a98-affa-4e32-8683-2507542c12fe -->
+### 🛡️ Radar Sentinela (cisa_kev) — Evoluir seguranca-web-completa: VMWare vCenter Authentication Bypass Using an Alternate Path or Channel Vulnerability
+
+- **Referência:** `CVE-2026-123890` (https://nvd.nist.gov/vuln/detail/CVE-2026-123890)
+- **Resumo:** O que é: Broadcom VMware vCenter contains an authentication bypass using an alternate path or channel vulnerability in the VMware Directory Service that allows an unauthenticated attacker with network access to vCenter to bypass authentication and gain unauthorized access to the system.
+
+Pacote afetado: vmware vcenter.
+
+O que faremos na Skill (seguranca-web-completa): adicionar regra de verificação preventiva contra este padrão durante revisões de PR e auditorias do Aegis.
+- **Diretriz / Check adicionado:**
+- **Padrão de risco (CVE-2026-123890):** Broadcom VMware vCenter contains an authentication bypass using an alternate path or channel vulnerability in the VMware Directory Service that allows an unauthenticated attacker with network access to vCenter to bypass authentication and gain unauthorized access to the system.
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=1f2ebd7981ff68ca` (aprovado pelo operador; nunca mergeado automaticamente)
