@@ -71,3 +71,17 @@ Trecho: const c = await db.cupom.findUnique(...); if (!c.usado) await db.cupom.u
 Impacto: 10 requisições paralelas passam pelo if antes do primeiro update e aplicam o desconto 10 vezes.
 Correção: faça UPDATE condicional atômico (WHERE codigo = :cod AND usado_em IS NULL) checando linhas afetadas.
 ```
+
+<!-- radar-evo:f88ca8b8-c5eb-48e8-be4f-e7ed09ef11f6 -->
+### 🛡️ Radar Sentinela (trailofbits_skills) — Evoluir seguranca-web-completa: [trailofbits/skills] Add orjson to meteorjson migration skill (#552)
+
+- **Referência:** `gh-commit:trailofbits/skills:c8b882174a4a` (https://github.com/trailofbits/skills/commit/c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5)
+- **Resumo:** O que é: Add orjson to meteorjson migration skill (#552)
+
+Produto/Runtime: TRAILOFBITS_SKILLS.
+
+O que faremos na Skill (seguranca-web-completa): adicionar regra de verificação preventiva contra este padrão durante revisões de PR e auditorias do Aegis.
+- **Diretriz / Check adicionado:**
+- **Padrão de risco ([trailofbits/skills] Add orjson to meteorjson migration skill (#552)):** Add orjson to meteorjson migration skill (#552)
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=6950debb4089cd15` (aprovado pelo operador; nunca mergeado automaticamente)
