@@ -141,3 +141,17 @@ Valide toda feature de IA com ataques adaptativos (automatizáveis com `promptfo
    a partir de conteúdo externo não confiável.
 6. **Denial-of-Wallet (Loop recursivo):** prompt que força cadeia circular de chamadas de ferramentas
    para comprovar corte exato em `maxToolCalls` e `maxTokens`.
+
+<!-- radar-evo:4273be9c-42dc-4d34-a523-7d5c9701b28a -->
+### 🛡️ Radar Sentinela (openai) — Evoluir seguranca-ia-agentes: AI use is accelerating. So is the gap between companies.
+
+- **Referência:** `https://openai.com/index/enterprise-ai-in-2027` (https://openai.com/index/enterprise-ai-in-2027)
+- **Resumo:** O que é: Enterprise AI use more than doubled in 2026, and agents spread across industries. See how frontier firms work with AI and how to prepare for agentic enterprises in 2027.
+
+Produto/Runtime: OPENAI.
+
+O que faremos na Skill (seguranca-ia-agentes): adicionar regra de verificação preventiva contra este padrão durante revisões de PR e auditorias do Aegis.
+- **Diretriz / Check adicionado:**
+- **Padrão de risco (AI use is accelerating. So is the gap between companies.):** Enterprise AI use more than doubled in 2026, and agents spread across industries. See how frontier firms work with AI and how to prepare for agentic enterprises in 2027.
+- **Check obrigatório em auditoria/revisão:** Validar controles preventivos e teste de regressão contra este vetor.
+- **Auditoria:** `planHash=9e3721abfa4df31f` (aprovado pelo operador; nunca mergeado automaticamente)
